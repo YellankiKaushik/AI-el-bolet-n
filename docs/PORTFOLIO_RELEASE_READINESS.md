@@ -1,5 +1,19 @@
 # Portfolio release readiness
 
+## Current local Phase 3 preparation — 25 October 2026
+
+**LOCAL REMEDIATION ONLY; NO NEW COMMIT OR DEPLOYMENT; EMAIL DISABLED.** See [Phase 3 local verification](PHASE_3_LOCAL_VERIFICATION.md) for current checks and remaining gates. The dated 23 October report below remains historical evidence, not acceptance of these uncommitted edits.
+
+Portfolio feature HEAD is still `7909c58e409bf316d57d2c2d17c85f6ea144979f` on `feat/signal-daily-newsletter`, plus uncommitted Zod removal, newsletter SEO, canonical-host and documentation changes. The existing protected preview still serves that committed SHA without the new changes. Production remains `main` at `fd0f0be68e9434854ffb702928c2fadd92ced17d`. Signal Daily HEAD remains `5f25e04461afd3cb7e0699fd2ce12285fc83a738`, one existing local docs commit ahead of remote `3feb8af50c18ef69dd8f5d01061a12ad7fb31b8d`, plus new documentation edits; the two Git histories remain separate.
+
+Phase 2 executed 60 effective browser acceptance scenarios against the old preview and isolated local fixtures; its fresh audit found 1 high/6 moderate overall and 1 high/2 moderate in production (unused Zod 3.23.8). Phase 3 removes only that unused root package without a forced upgrade. Fresh local audits now show **0 high/critical, 6 moderate overall; 0 high/critical, 2 moderate in production**. Clean lockfile installation, TypeScript, production build and `npm audit --omit=dev --audit-level=high` pass locally. Remaining advisories are documented separately; the full scan is not clean.
+
+Canonical host `https://kaaush.vercel.app/` is owner-selected and confirmed by authenticated Vercel domain configuration: `kaaushik.vercel.app` redirects there with status 307. No alias or redirect was changed. Archive/detail/missing-edition metadata and documentation now reflect the existing architecture locally. Catalog remains empty; signup and email remain disabled; no real or fictional edition was exported to the portfolio.
+
+The last GitHub exact-commit run remains failed before execution (runner ID 0, zero steps, payment/spending annotation); current account clearance is unverified. A passing local audit does not turn this into successful CI. After separately authorized commits/pushes, require a new protected preview tied to the new portfolio SHA, actual successful exact-commit release checks, applicable rule review and separately authorized normal production release. Do not reuse the old preview as evidence of newly edited code. This phase authorizes no commit, push, merge or deployment.
+
+## Historical release evidence — 23 October 2026
+
 23 October 2026. **PREVIEW VERIFIED; PRODUCTION NOT PROMOTED; EMAIL DISABLED.** This release-preparation report supersedes the dependency/release snapshot in the initial portfolio integration reports. It does not declare FULLY RELEASED.
 
 Portfolio feature commit: `7909c58e409bf316d57d2c2d17c85f6ea144979f`, branch `feat/signal-daily-newsletter`, repository `YellankiKaushik/KAUSHIK`. Production main remains `fd0f0be68e9434854ffb702928c2fadd92ced17d`. No forced push, merge, alias change, paid resource, domain purchase or subscriber send occurred.

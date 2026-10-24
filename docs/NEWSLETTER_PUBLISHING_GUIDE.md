@@ -1,5 +1,15 @@
 # Explicit publication to the portfolio
 
+## Phase 3 maintenance clarification — 25 October 2026
+
+This guide explains a future explicitly authorized publication; Phase 3 did not approve or export any real or fictional edition. Portfolio personal facts are governed by reviewed `portfolio-docs/`, while edition content requires this private editorial/export process. Editing Markdown, SEO, dependencies or a synthetic fixture never grants editorial approval or permission to send email.
+
+The portfolio's canonical reader host is `https://kaaush.vercel.app/`, confirmed by owner direction and Vercel's existing redirect configuration. Its local SEO now derives detail titles/descriptions only from the matching public export; missing editions have absent-edition metadata and no canonical URL. Metadata changes remain uncommitted over feature HEAD `7909c58`; the existing preview still serves that old committed SHA and cannot accept new local changes. Production remains `fd0f0be68e9434854ffb702928c2fadd92ced17d`.
+
+Before a later release, authorize commits/pushes separately, verify the exact new protected-preview SHA, and require actual successful release checks. The last GitHub run executed no steps and current account clearance is unverified. Keep the catalog empty and `VITE_BUTTONDOWN_USERNAME` unset unless real content/signup actions have separately completed their approval and live acceptance gates. Email requires the independent [activation checklist](EMAIL_ACTIVATION_CHECKLIST.md). See [Phase 3 local verification](PHASE_3_LOCAL_VERIFICATION.md) for current local checks; historical results below retain their original dates.
+
+## Original explicit export workflow — 23 October 2026
+
 23 October 2026. Publication is deliberate: edit → review → approve → publish locally with email disabled → export → inspect JSON diff → feature commit → Vercel preview → approved production release. Local publication alone does not update the portfolio.
 
 ```powershell

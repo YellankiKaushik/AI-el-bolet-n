@@ -1,5 +1,17 @@
 # Portfolio dependency remediation report
 
+## Phase 3 local update — 25 October 2026
+
+The sections below retain the original 23 October audit and remediation evidence. Phase 2's later registry audit found **1 high/6 moderate full-tree; 1 high/2 moderate production**. It introduced no package changes; the old seven-high braces graph was not reproduced by the refreshed advisory evaluation. Do not infer a package upgrade from changed advisory counts.
+
+The new high was Zod 3.23.8 ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)). Phase 3 ran `npm ls zod`, `npm explain zod`, and frontend/API/config/build import/usage searches. Only the root dependency required it. No code imported Zod or `@hookform/resolvers/zod`; the optional adapter entry point is not automatically used by retaining React Hook Form/resolvers. Removed unused root Zod using npm uninstall (scripts disabled) and regenerated the lockfile normally. Only Zod's root and package records were removed; all other locked package versions stayed unchanged. No override, advisory suppression or major-version migration was used.
+
+Clean `npm ci --no-audit --no-fund` passed. Fresh local audits: **6 moderate full-tree, 2 moderate production, 0 high/critical in either**. `npm audit --omit=dev --audit-level=high` exits 0. Ordinary full/production audit commands still report moderate findings and must not be described as clean. Remaining build-only moderate entries are typography, postcss-nested, postcss-selector-parser and tailwindcss through GHSA-rj75-hqrm-r3gf; runtime moderate entries remain react-router and react-router-dom through GHSA-wrjc-x8rr-h8h6 and GHSA-337j-9hxr-rhxg. Their prior exposure boundaries still apply; no broad Tailwind or Router migration was attempted.
+
+Local build/TypeScript pass. Fresh browser/Python results and file inventory are in [Phase 3 local verification](PHASE_3_LOCAL_VERIFICATION.md). These results concern uncommitted edits over portfolio HEAD `7909c58e409bf316d57d2c2d17c85f6ea144979f`. The old preview remains on that committed SHA; production remains `fd0f0be68e9434854ffb702928c2fadd92ced17d`. A new commit/preview requires separate authorization. The runnerless GitHub failure and unverified account clearance remain release gates; no check or billing control was bypassed.
+
+## Historical remediation — 23 October 2026
+
 23 October 2026. The exact feature lockfile was audited before changes: **32 affected package entries (2 critical, 23 high, 7 moderate)**. Compatible remediation cleared **20 entries: both critical, 16 high and 2 moderate**. Final full-tree audit: **12 entries (0 critical, 7 high, 5 moderate)**. Final `npm audit --omit=dev`: **2 moderate, 0 high/critical**. Counts are affected packages, not distinct vulnerabilities. The audit remains nonzero; it has not been suppressed.
 
 Removed unused `@huggingface/transformers` after searching source/API/config imports. Its declared production tree contained ONNX → protobufjs (untrusted schema/code generation/recursion), ONNX Node → tar (archive extraction/parsing) and sharp (native image decoding). None was used by the portfolio application. Removal clears these packages rather than forcing Transformers 4 or claiming their APIs were tested. Removed unused `lovable-tagger`. Moved `tailwindcss-animate` to devDependencies because only the Tailwind build configuration imports it; no runtime/API import exists.
