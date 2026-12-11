@@ -40,6 +40,10 @@ class TestHTTP(unittest.TestCase):
     def setUp(self):
         with db.connect() as conn:
             for table in (
+                "agent_notifications",
+                "agent_runs",
+                "agent_settings",
+                "publication_jobs",
                 "deliveries",
                 "issue_events",
                 "operations",
@@ -80,24 +84,76 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(status, 200)
         identity = json.loads(body)["issue_id"]
         prefix = f"/api/admin/issue/{identity}"
-        self.assertEqual(self.call(prefix + "/review", {})[0], 200)
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
         stale_review = db.get_issue(issue_id=identity)["version"]
         self.assertEqual(self.call(prefix + "/save", payload)[0], 200)
-        self.assertEqual(self.call(prefix + "/review", {})[0], 200)
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
         self.assertEqual(self.call(prefix + "/approve", {"version": stale_review})[0], 400)
         self.assertEqual(db.get_issue(issue_id=identity)["status"], "review")
         version = db.get_issue(issue_id=identity)["version"]
         self.assertEqual(self.call(prefix + "/approve", {"version": version})[0], 200)
         stale_approval = db.get_issue(issue_id=identity)["version"]
         self.assertEqual(self.call(prefix + "/save", payload)[0], 200)
-        self.assertEqual(self.call(prefix + "/review", {})[0], 200)
-        self.assertEqual(self.call(prefix + "/approve", {})[0], 200)
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
+        self.assertEqual(
+            self.call(prefix + "/approve", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
         with patch.object(mailer, "email_issue") as dispatch:
             self.assertEqual(self.call(prefix + "/publish", {"version": stale_approval})[0], 400)
             dispatch.assert_not_called()
         self.assertEqual(db.get_issue(issue_id=identity)["status"], "approved")
         version = db.get_issue(issue_id=identity)["version"]
         self.assertEqual(self.call(prefix + "/publish", {"version": version})[0], 200)
+
+    def test_portfolio_publication_requires_explicit_phrase_and_starts_worker_without_email(self):
+        self.login()
+        payload = json.loads(
+            (
+                Path(__file__).resolve().parents[1] / "docs/examples/synthetic-newsletter.json"
+            ).read_text(encoding="utf-8")
+        )
+        status, body, _ = self.call("/api/admin/import", payload)
+        self.assertEqual(status, 200)
+        issue_id = json.loads(body)["issue_id"]
+        self.assertEqual(self.call(f"/api/admin/issue/{issue_id}/review", {"version": 1})[0], 200)
+        with (
+            patch("tools.publication_orchestrator.start_background") as start,
+            patch("mailer.email_issue") as send_email,
+        ):
+            denied = self.call(
+                f"/api/admin/issue/{issue_id}/authorize-publication",
+                {"version": 2, "confirmation": ""},
+            )
+            self.assertEqual(denied[0], 400)
+            self.assertEqual(db.get_issue(issue_id=issue_id)["status"], "review")
+            status, body, _ = self.call(
+                f"/api/admin/issue/{issue_id}/authorize-publication",
+                {"version": 2, "confirmation": "PUBLISH TO PORTFOLIO"},
+            )
+            self.assertEqual(status, 202)
+            job = json.loads(body)["job"]
+            self.assertEqual(job["state"], "queued")
+            start.assert_called_once_with(job["id"])
+            send_email.assert_not_called()
+        self.assertEqual(db.get_issue(issue_id=issue_id)["status"], "published")
 
     def test_complete_editor_and_subscriber_flow(self):
         status, body, _ = self.call("/")
@@ -147,15 +203,24 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(status, 400)
         status, body, _ = self.call(f"/api/admin/issue/{issue_id}/approve", {})
         self.assertEqual(status, 400)
-        status, body, _ = self.call(f"/api/admin/issue/{issue_id}/review", {})
+        status, body, _ = self.call(
+            f"/api/admin/issue/{issue_id}/review",
+            {"version": db.get_issue(issue_id=issue_id)["version"]},
+        )
         self.assertEqual(status, 200)
-        status, body, _ = self.call(f"/api/admin/issue/{issue_id}/approve", {})
+        status, body, _ = self.call(
+            f"/api/admin/issue/{issue_id}/approve",
+            {"version": db.get_issue(issue_id=issue_id)["version"]},
+        )
         self.assertEqual(status, 200)
         with (
             patch.object(mailer, "configured", return_value=True),
             patch.object(mailer, "email_issue") as dispatch,
         ):
-            status, body, _ = self.call(f"/api/admin/issue/{issue_id}/publish", {})
+            status, body, _ = self.call(
+                f"/api/admin/issue/{issue_id}/publish",
+                {"version": db.get_issue(issue_id=issue_id)["version"]},
+            )
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)["sent"], 1)
             status, body, _ = self.call(f"/api/admin/issue/{issue_id}/send", {})
@@ -201,9 +266,107 @@ class TestHTTP(unittest.TestCase):
             "/api/admin/issue/1/approve",
             "/api/admin/issue/1/publish",
             "/api/admin/issue/1/send",
+            "/api/admin/agent/run",
+            "/api/admin/agent/pause",
+            "/api/admin/agent/resume",
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.call(path, {})[0], 401)
+
+    def test_agent_dashboard_is_private_and_controls_are_authenticated(self):
+        self.assertEqual(self.call("/api/admin/agent")[0], 401)
+        self.login()
+        status, body, _ = self.call("/api/admin/agent")
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["timezone"], "Asia/Kolkata")
+        self.assertIn("queue", payload)
+        self.assertIn("notifications", payload)
+        with patch("tools.daily_agent.run_schedule_control") as control:
+            self.assertEqual(self.call("/api/admin/agent/pause", {})[0], 200)
+            self.assertEqual(self.call("/api/admin/agent/resume", {})[0], 200)
+            self.assertEqual([call.args[0] for call in control.call_args_list], ["Pause", "Resume"])
+        with patch("tools.daily_agent.start_background") as start:
+            status, _, _ = self.call("/api/admin/agent/run", {"edition_type": "evening"})
+            self.assertEqual(status, 202)
+            start.assert_called_once_with("evening")
+        self.assertEqual(self.call("/api/admin/agent/run", {"edition_type": "unknown"})[0], 400)
+
+    def test_ai_revision_requires_exact_version_and_returns_to_unapproved_draft(self):
+        self.login()
+        payload = json.loads(
+            (
+                Path(__file__).resolve().parents[1] / "docs/examples/synthetic-newsletter.json"
+            ).read_text(encoding="utf-8")
+        )
+        status, body, _ = self.call("/api/admin/import", payload)
+        self.assertEqual(status, 200)
+        identity = json.loads(body)["issue_id"]
+        prefix = f"/api/admin/issue/{identity}"
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
+        version = db.get_issue(issue_id=identity)["version"]
+        self.assertEqual(self.call(prefix + "/approve", {"version": version})[0], 200)
+        approved = db.get_issue(issue_id=identity)
+        rewritten = {
+            "title": "Synthetic revised edition",
+            "subject": "Revised synthetic subject",
+            "intro": "Revised synthetic introduction.",
+            "closing": "Revised synthetic closing.",
+            "topic": approved["topic"],
+            "items": [
+                {
+                    "headline": "Revised synthetic headline",
+                    "summary": "Revised synthetic source summary.",
+                    "why": "Revised synthetic reader context.",
+                    "source": story["source"],
+                    "url": story["url"],
+                    "source_title": story.get("source_title") or story["headline"],
+                    "source_description": story.get("source_description") or story["summary"],
+                    "published_at": story.get("published_at", ""),
+                }
+                for story in approved["items"]
+            ],
+        }
+        with patch.object(llm, "generate", return_value=rewritten) as generate:
+            status, _, _ = self.call(
+                prefix + "/ai-revise",
+                {"version": approved["version"], "request": "Make the opening more concise."},
+            )
+        self.assertEqual(status, 200)
+        generate.assert_called_once()
+        revised = db.get_issue(issue_id=identity)
+        self.assertEqual(revised["status"], "draft")
+        self.assertEqual(revised["version"], approved["version"] + 1)
+        self.assertEqual(revised["items"][0]["headline"], "Revised synthetic headline")
+        self.assertEqual(self.call(prefix + "/ai-revise", {"version": approved["version"]})[0], 400)
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
+        reviewed_version = db.get_issue(issue_id=identity)["version"]
+        self.assertEqual(self.call(prefix + "/reject", {"version": reviewed_version - 1})[0], 400)
+        self.assertEqual(self.call(prefix + "/reject", {"version": reviewed_version})[0], 200)
+        rejected = db.get_issue(issue_id=identity)
+        self.assertEqual(rejected["status"], "draft")
+        self.assertEqual(rejected["version"], revised["version"] + 2)
+        self.assertIn("rejected", [event["action"] for event in db.history(identity)])
+        self.assertEqual(self.call(prefix + "/review", {"version": rejected["version"]})[0], 400)
+        changed = {**rewritten, "title": "Edited after rejection"}
+        changed["version"] = rejected["version"]
+        self.assertEqual(self.call(prefix + "/save", changed)[0], 200)
+        self.assertEqual(
+            self.call(prefix + "/review", {"version": db.get_issue(issue_id=identity)["version"]})[
+                0
+            ],
+            200,
+        )
 
     def test_csrf_and_bad_json_objects(self):
         for headers, raw in (
@@ -331,22 +494,41 @@ class TestHTTP(unittest.TestCase):
         reply = json.loads(model_reply().getvalue())
         content = json.loads(reply["message"]["content"])
         content["items"][0]["story_id"] = collected["id"]
-        from test_release import Response
+        from test_release import Response, ollama_transport
 
         with patch.object(
             llm,
             "urlopen",
-            return_value=Response(
-                json.dumps({"message": {"content": json.dumps(content)}}).encode()
+            side_effect=ollama_transport(
+                Response(json.dumps({"message": {"content": json.dumps(content)}}).encode())
             ),
         ):
             status, body, _ = self.call("/api/admin/draft", {})
         self.assertEqual(status, 200)
         identity = json.loads(body)["issue_id"]
         self.assertEqual(self.call(f"/api/admin/issue/{identity}/publish", {})[0], 400)
-        for action in ("review", "approve", "publish"):
-            with patch.object(mailer, "configured", return_value=False):
-                self.assertEqual(self.call(f"/api/admin/issue/{identity}/{action}", {})[0], 200)
+        self.assertEqual(
+            self.call(
+                f"/api/admin/issue/{identity}/review",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
+        with patch.object(mailer, "configured", return_value=False):
+            self.assertEqual(
+                self.call(
+                    f"/api/admin/issue/{identity}/approve",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(
+                self.call(
+                    f"/api/admin/issue/{identity}/publish",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
         self.assertIn(
             b"AI paper released", self.call("/issue/" + db.get_issue(issue_id=identity)["slug"])[1]
         )

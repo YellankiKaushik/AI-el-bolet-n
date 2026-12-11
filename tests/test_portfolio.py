@@ -16,6 +16,18 @@ class TestPortfolio(unittest.TestCase):
         self.previous = db.DB_PATH
         db.DB_PATH = Path(self.temp.name) / "test.db"
         db.init()
+        self.portfolio = Path(self.temp.name) / "portfolio"
+        self.catalog = self.portfolio / "src" / "data" / "newsletters.json"
+        self.catalog.parent.mkdir(parents=True)
+        (self.portfolio / "public").mkdir()
+        (self.portfolio / "public" / "sitemap.xml").write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            "<url><loc>https://kaaush.vercel.app/</loc></url>"
+            "<url><loc>https://kaaush.vercel.app/newsletter</loc></url>"
+            "</urlset>",
+            encoding="utf-8",
+        )
         self.issue = db.create_issue(
             {
                 "title": "Fictional open models",
@@ -38,27 +50,28 @@ class TestPortfolio(unittest.TestCase):
         db.DB_PATH = self.previous
         self.temp.cleanup()
 
-    def publish(self):
-        db.review(self.issue)
-        db.approve(self.issue)
-        db.publish(self.issue)
-        return db.get_issue(issue_id=self.issue)["version"]
+    def authorize(self):
+        version = db.get_issue(issue_id=self.issue)["version"]
+        db.review(self.issue, version)
+        reviewed = db.get_issue(issue_id=self.issue)["version"]
+        job = db.authorize_portfolio_publication(self.issue, reviewed, "PUBLISH TO PORTFOLIO")
+        return job["published_version"], job["id"]
 
     def test_requires_approval_and_publication(self):
         with self.assertRaises(ValueError):
-            public_edition(db.DB_PATH, self.issue, 1)
-        db.review(self.issue)
-        db.approve(self.issue)
+            public_edition(db.DB_PATH, self.issue, 1, "0" * 32)
+        db.review(self.issue, 1)
+        db.approve(self.issue, 2)
         with self.assertRaises(ValueError):
-            public_edition(db.DB_PATH, self.issue, 3)
+            public_edition(db.DB_PATH, self.issue, 3, "0" * 32)
 
     def test_export_public_allowlist_duplicate_and_stale(self):
-        version = self.publish()
-        destination = Path(self.temp.name) / "public.json"
-        self.assertTrue(export(db.DB_PATH, self.issue, version, destination))
-        self.assertFalse(export(db.DB_PATH, self.issue, version, destination))
+        version, job_id = self.authorize()
+        destination = self.catalog
+        self.assertTrue(export(db.DB_PATH, self.issue, version, job_id, destination))
+        self.assertFalse(export(db.DB_PATH, self.issue, version, job_id, destination))
         with self.assertRaises(ValueError):
-            export(db.DB_PATH, self.issue, version - 1, destination)
+            export(db.DB_PATH, self.issue, version - 1, job_id, destination)
         edition = json.loads(destination.read_text())[0]
         self.assertNotIn("subject", edition)
         self.assertNotIn("source_description", edition["items"][0])
@@ -66,6 +79,39 @@ class TestPortfolio(unittest.TestCase):
             set(edition),
             {"id", "version", "slug", "publishedAt", "title", "topic", "intro", "closing", "items"},
         )
+        sitemap = (self.portfolio / "public" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn(f"https://kaaush.vercel.app/newsletter/{edition['slug']}", sitemap)
+
+    def test_export_requires_exact_job_and_approval_snapshot(self):
+        version, job_id = self.authorize()
+        with self.assertRaisesRegex(ValueError, "authorization"):
+            public_edition(db.DB_PATH, self.issue, version, "0" * 32)
+        with self.assertRaisesRegex(ValueError, "authorization job"):
+            from tools.publish_portfolio import export
+
+            export(db.DB_PATH, self.issue, version, "", self.catalog)
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE publication_jobs SET snapshot_sha256=? WHERE id=?",
+                ("0" * 64, job_id),
+            )
+        with self.assertRaisesRegex(ValueError, "approved human review snapshot"):
+            public_edition(db.DB_PATH, self.issue, version, job_id)
+
+    def test_sitemap_rejects_xml_entities_and_oversized_files(self):
+        from tools.publish_portfolio import _updated_sitemap
+
+        path = self.portfolio / "public" / "sitemap.xml"
+        path.write_text(
+            '<!DOCTYPE urlset [<!ENTITY x "expanded">]>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "DTD or entities"):
+            _updated_sitemap(path, [])
+        path.write_bytes(b" " * 2_000_001)
+        with self.assertRaisesRegex(ValueError, "2 MB safety limit"):
+            _updated_sitemap(path, [])
 
     def test_topic_rank_insufficient_and_validation(self):
         records = [
@@ -79,7 +125,8 @@ class TestPortfolio(unittest.TestCase):
             feeds.rank_topic(records, ["invalid"])
 
     def test_provider_draft_no_send_and_duplicate_reservation(self):
-        edition = public_edition(db.DB_PATH, self.issue, self.publish())
+        version, job_id = self.authorize()
+        edition = public_edition(db.DB_PATH, self.issue, version, job_id)
         ledger = Path(self.temp.name) / "provider.json"
         with patch(
             "tools.buttondown_draft.request", return_value={"id": "fixture", "status": "draft"}
@@ -92,7 +139,8 @@ class TestPortfolio(unittest.TestCase):
         self.assertIn("https://kaaush.vercel.app/newsletter/", draft_payload(edition)["body"])
 
     def test_provider_ambiguous_failure_keeps_reservation(self):
-        edition = public_edition(db.DB_PATH, self.issue, self.publish())
+        version, job_id = self.authorize()
+        edition = public_edition(db.DB_PATH, self.issue, version, job_id)
         ledger = Path(self.temp.name) / "uncertain.json"
         with patch("tools.buttondown_draft.request", side_effect=TimeoutError):
             with self.assertRaises(TimeoutError):

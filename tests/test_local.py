@@ -1,6 +1,7 @@
 """Local startup must stay private and default to no real email."""
 
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,14 @@ import server
 
 
 class TestLocalStartup(unittest.TestCase):
+    def test_dashboard_sign_in_task_is_private_and_battery_available(self):
+        script = Path(__file__).parents[1] / "tools" / "local_dashboard.ps1"
+        content = script.read_text(encoding="utf-8")
+        self.assertIn("-AllowStartIfOnBatteries", content)
+        self.assertIn("-DontStopIfGoingOnBatteries", content)
+        self.assertIn("-RunLevel Limited", content)
+        self.assertIn("127.0.0.1:8787", content)
+
     def test_local_startup_defaults_mail_off(self):
         with (
             patch.dict(os.environ, {}, clear=True),

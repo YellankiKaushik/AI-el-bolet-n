@@ -337,6 +337,12 @@ class Handler(BaseHTTPRequestHandler):
                     "local_model_note": "Generation works where Ollama is running, not automatically on a remote server.",
                 },
             )
+        if path == "/api/admin/agent":
+            if not self.require_admin():
+                return
+            import tools.daily_agent as daily_agent
+
+            return self.json_out(200, daily_agent.status_payload())
         history_match = re.fullmatch(r"/api/admin/issue/(\d+)/history", path)
         if history_match:
             if not self.require_admin():
@@ -351,6 +357,7 @@ class Handler(BaseHTTPRequestHandler):
                     "stats": db.stats(),
                     "issues": db.get_issues(limit=100),
                     "stories": db.get_stories(80),
+                    "publication_jobs": db.get_publication_jobs(20),
                     "mailer": mailer.configured(),
                     "model": llm.OLLAMA_MODEL,
                 },
@@ -505,6 +512,44 @@ class Handler(BaseHTTPRequestHandler):
                             + ("; Secure" if HTTPS else "")
                         },
                     )
+                if path == "/api/admin/agent/run":
+                    edition_type = data.get("edition_type", "manual")
+                    if edition_type not in ("manual", "morning", "evening"):
+                        raise ValueError("Choose a manual, morning, or evening run")
+                    import tools.daily_agent as daily_agent
+
+                    daily_agent.start_background(edition_type)
+                    return self.json_out(202, {"ok": True, "status": "queued"})
+                if path == "/api/admin/agent/pause":
+                    import tools.daily_agent as daily_agent
+
+                    daily_agent.run_schedule_control("Pause")
+                    return self.json_out(200, {"ok": True, "paused": True})
+                if path == "/api/admin/agent/resume":
+                    import tools.daily_agent as daily_agent
+
+                    daily_agent.run_schedule_control("Resume")
+                    return self.json_out(200, {"ok": True, "paused": False})
+                publication_retry = re.fullmatch(
+                    r"/api/admin/publication/([a-f0-9]{32})/retry", path
+                )
+                if publication_retry:
+                    job_id = publication_retry.group(1)
+                    job = db.get_publication_job(job_id)
+                    if not job or job["state"] not in ("failed", "blocked", "waiting"):
+                        raise ValueError(
+                            "Only a recorded failed or blocked publication can be recovered"
+                        )
+                    if not db.retry_publication_job(job_id):
+                        raise ValueError("Publication recovery is already active")
+                    import tools.publication_orchestrator as publication_orchestrator
+
+                    publication_orchestrator.start_background(job_id)
+                    return self.json_out(202, {"ok": True, "job": db.get_publication_job(job_id)})
+                notification_match = re.fullmatch(r"/api/admin/agent/notification/(\d+)/ack", path)
+                if notification_match:
+                    db.acknowledge_agent_notification(int(notification_match.group(1)))
+                    return self.json_out(200, {"ok": True})
                 if path == "/api/admin/ingest":
                     topic = data.get("topic", "")
                     feeds.rank_topic([], topic)
@@ -562,28 +607,109 @@ class Handler(BaseHTTPRequestHandler):
                     payload = verify_issue(data, complete=path == "/api/admin/import")
                     issue_id = db.create_issue(payload)
                     return self.json_out(200, {"ok": True, "issue_id": issue_id})
+                publication_match = re.fullmatch(
+                    r"/api/admin/issue/(\d+)/authorize-publication", path
+                )
+                if publication_match:
+                    issue_id = int(publication_match.group(1))
+                    version = data.get("version")
+                    if type(version) is not int:
+                        raise ValueError(
+                            "Reload and confirm the exact edition revision before publication."
+                        )
+                    job = db.authorize_portfolio_publication(
+                        issue_id, version, data.get("confirmation")
+                    )
+                    import tools.publication_orchestrator as publication_orchestrator
+
+                    publication_orchestrator.start_background(job["id"])
+                    return self.json_out(202, {"ok": True, "job": job})
                 match = re.fullmatch(
-                    r"/api/admin/issue/(\d+)/(save|review|revise|approve|publish|send)", path
+                    r"/api/admin/issue/(\d+)/(save|review|revise|reject|ai-revise|approve|publish|send)",
+                    path,
                 )
                 if match:
                     issue_id = int(match.group(1))
                     action = match.group(2)
+                    if action in ("review", "revise", "reject", "approve", "publish"):
+                        version = data.get("version")
+                        if type(version) is not int:
+                            raise ValueError(
+                                "Reload and confirm the exact edition revision before this action."
+                            )
                     if action == "save":
                         db.update_issue(
                             issue_id, {**verify_issue(data), "version": data.get("version")}
                         )
                         return self.json_out(200, {"ok": True})
                     if action == "review":
-                        db.review(issue_id)
+                        db.review(issue_id, data.get("version"))
                         return self.json_out(200, {"ok": True})
                     if action == "revise":
-                        db.revise(issue_id)
+                        db.revise(issue_id, data.get("version"))
                         return self.json_out(200, {"ok": True})
+                    if action == "reject":
+                        db.reject(issue_id, data.get("version"))
+                        return self.json_out(200, {"ok": True, "status": "draft"})
+                    if action == "ai-revise":
+                        default_generation = (
+                            "false" if os.getenv("APP_ENV") == "production" else "true"
+                        )
+                        if (
+                            os.getenv("ENABLE_LOCAL_GENERATION", default_generation).lower()
+                            != "true"
+                        ):
+                            raise RuntimeError("Local AI revision is disabled on this server")
+                        issue = db.get_issue(issue_id=issue_id)
+                        if not issue or issue["status"] not in ("draft", "review", "approved"):
+                            raise ValueError("Only an unpublished edition can be revised")
+                        if (
+                            type(data.get("version")) is not int
+                            or data["version"] != issue["version"]
+                        ):
+                            raise ValueError(
+                                "Edition changed. Reload before requesting an AI revision."
+                            )
+                        note = data.get("request", "")
+                        if not isinstance(note, str) or len(note) > 600:
+                            raise ValueError(
+                                "Revision request must be text of at most 600 characters"
+                            )
+                        stories = [
+                            {
+                                "id": index + 1,
+                                "title": item.get("source_title") or item["headline"],
+                                "description": item.get("source_description") or item["summary"],
+                                "source": item["source"],
+                                "url": item["url"],
+                                "published_at": item.get("published_at", ""),
+                            }
+                            for index, item in enumerate(issue["items"])
+                        ]
+                        revised = llm.generate(stories, topic=issue["topic"], revision_note=note)
+                        revised["topic"] = issue["topic"]
+                        payload = verify_issue(revised, complete=True)
+                        payload["version"] = issue["version"]
+                        db.update_issue(issue_id, payload)
+                        db.log_operation(
+                            "ai_revision", f"issue={issue_id}; new_version={issue['version'] + 1}"
+                        )
+                        db.add_agent_notification(
+                            "revision_ready",
+                            "An AI revision is ready as a new unapproved draft.",
+                            issue_id=issue_id,
+                        )
+                        return self.json_out(200, {"ok": True, "status": "draft"})
                     if action == "approve":
                         db.approve(issue_id, data.get("version"))
                         return self.json_out(200, {"ok": True})
                     if action == "publish":
                         db.publish(issue_id, data.get("version"))
+                        db.add_agent_notification(
+                            "edition_published",
+                            "A human-approved edition was published locally.",
+                            issue_id=issue_id,
+                        )
                         result = (
                             self.deliver(issue_id)
                             if mailer.configured()
@@ -734,6 +860,9 @@ def main():
 
     with instance_lock(db.DB_PATH):
         db.init()
+        import tools.publication_orchestrator as publication_orchestrator
+
+        publication_orchestrator.start_recovery_supervisor()
         BoundedHTTPServer((HOST, PORT), Handler).serve_forever()
 
 

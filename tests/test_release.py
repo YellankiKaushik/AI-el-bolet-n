@@ -81,6 +81,15 @@ def model_reply(**changes):
     return Response(json.dumps({"message": {"content": json.dumps(data)}}).encode())
 
 
+def ollama_transport(chat_response):
+    def respond(request, timeout):
+        if request.full_url.endswith("/api/tags"):
+            return Response(json.dumps({"models": [{"name": llm.OLLAMA_MODEL}]}).encode())
+        return chat_response
+
+    return respond
+
+
 class DatabaseCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -193,7 +202,7 @@ class TestPersistenceWorkflow(DatabaseCase):
         db.init()
         self.assertEqual(db.get_issue(issue_id=identity)["topic"], "Research")
         with db.connect() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertIsNone(conn.execute("PRAGMA foreign_key_check").fetchone())
 
     def test_search_topic_and_private_drafts(self):
@@ -283,7 +292,7 @@ class TestPersistenceWorkflow(DatabaseCase):
 
 class TestGeneration(unittest.TestCase):
     def test_actual_payload_and_provenance(self):
-        with patch.object(llm, "urlopen", return_value=model_reply()) as request:
+        with patch.object(llm, "urlopen", side_effect=ollama_transport(model_reply())) as request:
             result = llm.generate(stories())
         body = json.loads(request.call_args.args[0].data)
         self.assertEqual(body["model"], llm.OLLAMA_MODEL)
@@ -298,7 +307,9 @@ class TestGeneration(unittest.TestCase):
                     {"story_id": x, "headline": "AI", "summary": "A paper", "why": "Read it"}
                     for x in ids
                 ]
-                with patch.object(llm, "urlopen", return_value=model_reply(items=items)):
+                with patch.object(
+                    llm, "urlopen", side_effect=ollama_transport(model_reply(items=items))
+                ):
                     with self.assertRaises(ValueError):
                         llm.generate(stories())
 
@@ -306,7 +317,7 @@ class TestGeneration(unittest.TestCase):
         for change in ({"subject": ""}, {"intro": ""}, {"items": []}, {"items": [{"story_id": 7}]}):
             with (
                 self.subTest(change=change),
-                patch.object(llm, "urlopen", return_value=model_reply(**change)),
+                patch.object(llm, "urlopen", side_effect=ollama_transport(model_reply(**change))),
             ):
                 with self.assertRaises(ValueError):
                     llm.generate(stories())
@@ -320,7 +331,7 @@ class TestGeneration(unittest.TestCase):
                 "why": "Read it",
             }
         ]
-        with patch.object(llm, "urlopen", return_value=model_reply(items=items)):
+        with patch.object(llm, "urlopen", side_effect=ollama_transport(model_reply(items=items))):
             with self.assertRaisesRegex(ValueError, "numbers"):
                 llm.generate(stories())
 
@@ -330,7 +341,7 @@ class TestGeneration(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "no cloud fallback"):
                     llm.generate(stories())
         for payload in (b"not json", b"{}", b"x" * 1_000_001):
-            with patch.object(llm, "urlopen", return_value=Response(payload)):
+            with patch.object(llm, "urlopen", side_effect=ollama_transport(Response(payload))):
                 with self.assertRaises(ValueError):
                     llm.generate(stories())
 
@@ -345,7 +356,9 @@ class TestGeneration(unittest.TestCase):
 class TestAdditionalGeneration(unittest.TestCase):
     def test_inline_model_citations_rejected(self):
         with patch.object(
-            llm, "urlopen", return_value=model_reply(intro="Read https://invented.example/fake")
+            llm,
+            "urlopen",
+            side_effect=ollama_transport(model_reply(intro="Read https://invented.example/fake")),
         ):
             with self.assertRaisesRegex(ValueError, "citations"):
                 llm.generate(stories())
@@ -493,6 +506,7 @@ class TestSecurityAndMail(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
+                    "EMAIL_DELIVERY_ENABLED": "true",
                     "SMTP_HOST": "smtp.example.org",
                     "MAIL_FROM": "news@example.org",
                     "SMTP_PORT": "587",

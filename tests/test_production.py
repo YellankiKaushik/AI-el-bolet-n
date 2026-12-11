@@ -140,7 +140,7 @@ class TestRecovery(DatabaseTest):
         db.init()
         self.assertEqual(db.get_issue(issue_id=identity)["status"], "draft")
         with db.connect() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_newer_schema_is_rejected(self):
         with db.connect() as conn:
@@ -233,8 +233,27 @@ class TestProductionHTTP(DatabaseTest):
         self.assertEqual(issue["status"], "draft")
         self.assertEqual(self.request("/issue/" + issue["slug"])[0], 404)
         self.assertEqual(self.request(f"/api/admin/issue/{identity}/publish", {})[0], 400)
-        for action in ("review", "approve", "publish"):
-            self.assertEqual(self.request(f"/api/admin/issue/{identity}/{action}", {})[0], 200)
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/review",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/approve",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/publish",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
         for path in ("/", "/archive", "/issue/" + issue["slug"], "/sitemap.xml"):
             status, body, _ = self.request(path)
             self.assertEqual(status, 200)
@@ -349,8 +368,28 @@ class TestProductionHTTP(DatabaseTest):
             self.assertEqual(smtp.send_message.call_count, 1)
             _, body, _ = self.request("/api/admin/import", synthetic())
             identity = json.loads(body)["issue_id"]
-            for action in ("review", "approve", "publish", "send"):
-                self.assertEqual(self.request(f"/api/admin/issue/{identity}/{action}", {})[0], 200)
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/review",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/approve",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/publish",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(self.request(f"/api/admin/issue/{identity}/send", {})[0], 200)
             self.assertEqual(smtp.send_message.call_count, 2)
             with db.connect() as conn:
                 unsubscribe = conn.execute("SELECT unsubscribe_token FROM subscribers").fetchone()[

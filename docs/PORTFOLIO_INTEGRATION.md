@@ -1,5 +1,13 @@
 # Portfolio integration and cross-repository plan
 
+## Current release workflow — 11 December 2026
+
+The existing KAUSHIK portfolio integration is already on remote `main` at `9d5bb3d52e5f13d0bfd47fbf5a5f568a0e7b22ca`; its latest Newsletter integration checks succeeded ([GitHub run](https://github.com/YellankiKaushik/KAUSHIK/actions/runs/48527521373)), and GitHub records a successful Vercel Production deployment for that exact SHA. The committed `src/data/newsletters.json` remains empty, Buttondown signup stays disabled, and no edition has been released to the portfolio.
+
+Signal Daily's authenticated dashboard now starts the publication worker only after the owner approves and types the exact `PUBLISH TO PORTFOLIO` confirmation for a saved revision. The worker validates the persisted approval snapshot, exports the public allowlist, updates the catalog and sitemap, runs portfolio checks, creates/resumes one scoped GitHub PR, waits for the exact-SHA Vercel preview and CI, and merges through the ordinary repository gate. It then checks the exact production deployment and public archive/permalink. Failure or missing access leaves a recoverable job; no admin merge, force push or manual Vercel deployment is used. The worker never sends subscriber email or calls Buttondown.
+
+The Vercel CLI on this computer was not authenticated during the earlier release verification, so future protected-preview inspection requires valid existing CLI access. The worker reports `BLOCKED` if it is still unavailable; deployment protection remains enabled. See [Daily Agent Operations](DAILY_AGENT_OPERATIONS.md) and the [publication workflow](NEWSLETTER_PUBLISHING_GUIDE.md) for setup and recovery commands.
+
 ## Phase 3 local synchronization — 25 October 2026
 
 Chronology: initial integration feature `11969c2c5c513ba279652e777f64c02c90cdb4d2`; dependency-remediation feature `7909c58e409bf316d57d2c2d17c85f6ea144979f`; Phase 2's 60 effective checks verified that exact old preview plus isolated fixtures. Phase 3 now adds uncommitted local removal of unused Zod, route-specific newsletter SEO, canonical metadata alignment and maintenance documentation. **No new commit SHA exists.** Existing preview remains on `7909c58`; production/main remains `fd0f0be68e9434854ffb702928c2fadd92ced17d`. Fresh local results are in [Phase 3 local verification](PHASE_3_LOCAL_VERIFICATION.md), not attributed to the deployed preview.

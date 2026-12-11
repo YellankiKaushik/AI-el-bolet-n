@@ -30,7 +30,7 @@ def validate(connection):
     }
     if not {"issues", "stories", "subscribers", "deliveries"}.issubset(tables):
         raise ValueError("Not a Signal Daily database")
-    if connection.execute("PRAGMA user_version").fetchone()[0] > 2:
+    if connection.execute("PRAGMA user_version").fetchone()[0] > 4:
         raise ValueError("Backup needs a newer application version")
 
 

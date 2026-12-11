@@ -16,7 +16,7 @@ The archive supports **Search editions**, **Topic**, **Search** and pagination. 
 
 Open [the editor](http://localhost:8787/admin), enter `ADMIN_PASSWORD` from your private `.env`, and choose **Unlock workbench**. There is no username, signup or password recovery flow. Repeated failed attempts are throttled. **Log out** invalidates current sessions; a server restart also requires a new login.
 
-The dashboard shows cached **NEWS SOURCES**, all **UNPUBLISHED** editions, **PUBLISHED** editions and active confirmed **SUBSCRIBERS**. Its tabs are **Editions**, **Source feed**, **Import local draft** and **Publishing setup**.
+The dashboard shows cached **NEWS SOURCES**, all **UNPUBLISHED** editions, **PUBLISHED** editions and active confirmed **SUBSCRIBERS**. Its tabs are **Editions**, **AI agent**, **Source feed**, **Import local draft** and **Publishing setup**.
 
 ![Actual dashboard with fictional edition states](screenshots/editor-dashboard.png)
 
@@ -27,6 +27,8 @@ The dashboard shows cached **NEWS SOURCES**, all **UNPUBLISHED** editions, **PUB
 In **Source feed**, click **Refresh news sources**. Results report additions and feed errors. Zero additions can mean deduplication found only already cached URLs. Records include publisher, date, description where available and **Original story** links. Invalid/out-of-window records can be excluded, so a reachable feed need not contribute articles.
 
 Select relevant checkboxes and choose **Generate selected with Gemma**. The client uses up to eight selected records and returns one to six stories. On **Editions**, **Generate with Gemma** instead selects recent cached sources automatically. Ollama must be running locally with the configured installed tag. Generation can take time; wait for completion and avoid duplicate clicks. Errors never trigger a cloud fallback.
+
+The **AI agent** tab runs the bounded collector and local model as one pipeline. It records story evidence, freshness, category and source failures, then places a passing edition in the private review queue. **Run agent now** creates only an unapproved draft. The separate Windows schedule is opt-in and must pass its isolated dry-run check first; see [Daily Agent Operations](DAILY_AGENT_OPERATIONS.md) for configuration, install, pause, recovery and removal commands.
 
 ### Start or import without AI
 
@@ -59,11 +61,11 @@ Unsaved edits disable approval/publication. Saving an edition in review/approved
 | State | Available editorial decision |
 |---|---|
 | DRAFT | Edit/save, inspect saved preview, **Submit for review** |
-| REVIEW | Check the saved revision, **Approve reviewed edition** or **Request revision** |
+| REVIEW | Check the saved revision, **Approve reviewed edition**, **Return to draft** or **Reject this revision** |
 | APPROVED | **Request revision**, or deliberately publish after your final check |
 | PUBLISHED | Read-only fields and **View published edition**; no edit/takedown UI |
 
-Submitting for review saves the current content first. Incomplete fields/invalid sources block review. Any save or requested revision returns the edition to draft. Approval is recorded, but the same configured account can perform both review and approval; there are no independent editor roles.
+Submitting for review saves the current content first. Incomplete fields/invalid sources block review. Saving, requesting a revision or AI regeneration returns the edition to draft and invalidates approval. Rejection is recorded in history and the rejected unchanged content cannot be resubmitted; edit it and submit the changed revision for a new review. Approval is recorded against the exact displayed version, but the same configured account can perform both review and approval; there are no independent editor roles.
 
 With mail disabled, the final control is **Publish online only** and its confirmation states no messages will be sent. On a loopback-only laptop this publishes to localhost, not the internet. With working, explicitly enabled SMTP it becomes **Publish + notify subscribers** and attempts the first delivery batch immediately. Never approve/publish real news just to test a button—use the isolated demo.
 
