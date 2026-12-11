@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from instance import instance_lock
+from db import SCHEMA_VERSION
 
 
 def read_only(path):
@@ -30,7 +31,7 @@ def validate(connection):
     }
     if not {"issues", "stories", "subscribers", "deliveries"}.issubset(tables):
         raise ValueError("Not a Signal Daily database")
-    if connection.execute("PRAGMA user_version").fetchone()[0] > 4:
+    if connection.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
         raise ValueError("Backup needs a newer application version")
 
 

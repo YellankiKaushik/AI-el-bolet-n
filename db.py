@@ -14,6 +14,7 @@ DB_PATH = Path(
 )
 if not DB_PATH.is_absolute():
     DB_PATH = Path(__file__).resolve().parent / DB_PATH
+SCHEMA_VERSION = 4
 PUBLICATION_JOB_UPDATE_SQL = (
     "UPDATE publication_jobs SET "
     "state=CASE WHEN ? THEN ? ELSE state END, "
@@ -57,7 +58,7 @@ def connect():
 def init():
     with connect() as db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 4:
+        if version > SCHEMA_VERSION:
             raise RuntimeError("Database schema is newer than this application; do not downgrade")
         db.executescript("""
             PRAGMA journal_mode=WAL;

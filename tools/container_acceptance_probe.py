@@ -68,10 +68,12 @@ def seed():
 
 def fingerprint():
     require_verification()
+    import db
+
     with sqlite3.connect("/data/verification.db") as conn:
         ensure(conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
         ensure(not conn.execute("PRAGMA foreign_key_check").fetchone())
-        ensure(conn.execute("PRAGMA user_version").fetchone()[0] == 2)
+        ensure(conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION)
         ensure(
             conn.execute("SELECT count(*) FROM issues WHERE status='published'").fetchone()[0] == 1
         )

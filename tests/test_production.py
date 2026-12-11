@@ -176,8 +176,8 @@ class TestProductionHTTP(DatabaseTest):
         self.cookie = ""
 
     def tearDown(self):
-        self.host.close()
         self.host.task_dispatcher.shutdown()
+        self.host.close()
         self.thread.join(timeout=2)
         self.https.stop()
         self.origin.stop()
@@ -308,8 +308,8 @@ class TestProductionHTTP(DatabaseTest):
             self.assertEqual(self.request("/", headers={"X-Forwarded-Proto": "https"})[0], 400)
         finally:
             self.base = old_base
-            host.close()
             host.task_dispatcher.shutdown()
+            host.close()
             thread.join(timeout=2)
 
     def test_login_rate_limit_survives_restart_state_and_uses_proxy_client(self):

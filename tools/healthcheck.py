@@ -22,7 +22,7 @@ def main():
 
         with socket.create_connection(("127.0.0.1", int(os.getenv("PORT", "8787"))), timeout=3):
             pass
-        return 0 if version == 2 else 1
+        return 0 if version == db.SCHEMA_VERSION else 1
     except (OSError, sqlite3.Error):
         return 1
 

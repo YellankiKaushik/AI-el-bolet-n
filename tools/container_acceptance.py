@@ -432,7 +432,7 @@ class Acceptance:
                 ensure(self.probe(name, "fingerprint") == expected)
                 self.docker("stop", name)
                 self.checked(
-                    "Actual image migrates v1 SQLite volume to v2 without losing publication, consent or ledger"
+                    "Actual image migrates v1 SQLite volume to the current schema without losing publication, consent or ledger"
                 )
                 self.proxy(directory, volume)
             self.report["result"] = "PASS"

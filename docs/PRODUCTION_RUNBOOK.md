@@ -47,7 +47,7 @@ Test migration on that stopped, disposable container's volume (never run this sc
 docker run --rm --network none -v signal_daily_verification:/data --entrypoint python signal-daily:pilot-check -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); c.execute('DROP TABLE rate_limits'); c.execute('PRAGMA user_version=1'); c.commit(); c.close()"
 docker start sd-pilot-verification
 docker exec sd-pilot-verification python tools/pilot_smoke.py --verify-existing
-docker exec sd-pilot-verification python -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); assert c.execute('PRAGMA user_version').fetchone()[0]==2; c.close(); print('migration verified')"
+docker exec sd-pilot-verification python -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); assert c.execute('PRAGMA user_version').fetchone()[0]==4; c.close(); print('migration verified')"
 docker rm -f sd-pilot-verification
 docker volume rm signal_daily_verification
 ```
