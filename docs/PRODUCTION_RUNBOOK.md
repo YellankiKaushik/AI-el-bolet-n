@@ -52,7 +52,9 @@ docker rm -f sd-pilot-verification
 docker volume rm signal_daily_verification
 ```
 
-The smoke tool refuses ordinary production configuration. Save actual build/test output; a Dockerfile review or a successful local Python test is not a successful image test. Review image vulnerability scans and pin both base and Caddy image digests before launch; the supplied tags are not immutable.
+The smoke tool refuses ordinary production configuration. Save actual build/test output; a Dockerfile review or a successful local Python test is not a successful image test. The current Caddy build uses a digest-pinned `2.11.9-alpine` base, refreshes Alpine packages, and overrides the fixed `x/net`, `klauspost/compress`, and `go-jose/v4` dependencies. GitHub's strict proxy scan must pass before a launch is considered.
+
+The current Caddy dependency tree also contains `github.com/go-jose/go-jose/v3 v3.0.5` through the built-in Smallstep CA modules. Upstream has no patched v3 release; the advisory is fixed in v4, while Caddy 2.11.9 still includes v3 transitively. The proxy scan intentionally does not ignore this finding. Treat the strict HIGH/CRITICAL image gate as blocked until upstream removes or patches that dependency, then rebuild and rescan. The current Caddyfile does not enable the internal CA or accept JWK input, but that configuration boundary is not a replacement for an upstream fix.
 
 ## Configure the future host
 
