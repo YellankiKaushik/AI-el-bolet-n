@@ -408,6 +408,41 @@ class TestProductionHTTP(DatabaseTest):
             self.assertEqual(self.request(f"/api/admin/issue/{identity}/send", {})[0], 200)
             self.assertEqual(smtp.send_message.call_count, 2)
 
+    def test_pilot_smoke_supplies_exact_version_for_each_transition(self):
+        from tools import pilot_smoke
+        from urllib.parse import urlsplit
+
+        original_urlopen = urlopen
+
+        def route_to_test_server(request, timeout=5):
+            parsed = urlsplit(request.full_url)
+            target = self.base + parsed.path
+            if parsed.query:
+                target += "?" + parsed.query
+            forwarded = Request(
+                target,
+                data=request.data,
+                headers=dict(request.header_items()),
+                method=request.get_method(),
+            )
+            return original_urlopen(forwarded, timeout=timeout)
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "PUBLIC_URL": "https://pilot.example.org",
+                    "EMAIL_DELIVERY_ENABLED": "false",
+                    "DATABASE_PATH": str(db.DB_PATH.parent / "verification.db"),
+                    "HOST": "127.0.0.1",
+                    "ADMIN_PASSWORD": server.ADMIN_PASSWORD,
+                },
+            ),
+            patch.object(pilot_smoke, "urlopen", side_effect=route_to_test_server),
+            patch.object(sys, "argv", ["pilot_smoke.py"]),
+        ):
+            pilot_smoke.main()
+
 
 class TestProductionMail(unittest.TestCase):
     def test_production_defaults_to_no_outgoing_email(self):
