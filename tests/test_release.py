@@ -431,8 +431,9 @@ class TestFeeds(unittest.TestCase):
             "title": "AI release",
             "source": "OpenAI News",
         }
-        with patch.object(feeds, "public_endpoint"), patch.object(
-            feeds, "build_opener", return_value=opener
+        with (
+            patch.object(feeds, "public_endpoint"),
+            patch.object(feeds, "build_opener", return_value=opener),
         ):
             result = feeds.enrich_articles([story])
         self.assertIn("robots policy denied", result[0]["source_url_status"])
@@ -446,8 +447,9 @@ class TestFeeds(unittest.TestCase):
         opener = MagicMock()
         opener.open.side_effect = [allow, page]
         second_story = {**story, "url": "https://openai.com/news/another"}
-        with patch.object(feeds, "public_endpoint"), patch.object(
-            feeds, "build_opener", return_value=opener
+        with (
+            patch.object(feeds, "public_endpoint"),
+            patch.object(feeds, "build_opener", return_value=opener),
         ):
             result = feeds.enrich_articles([story, second_story])
         self.assertEqual(result[0]["source_url_status"], "fetched")

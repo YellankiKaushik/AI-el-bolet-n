@@ -216,9 +216,7 @@ class TestPortfolio(unittest.TestCase):
         ):
             with self.assertRaises(TimeoutError):
                 publish_verified_edition(edition, permalink, outbox)
-            with patch(
-                "tools.buttondown_draft.reconcile", return_value={"status": "draft"}
-            ):
+            with patch("tools.buttondown_draft.reconcile", return_value={"status": "draft"}):
                 result = publish_verified_edition(edition, permalink, outbox)
         self.assertEqual(result["status"], "needs_reconciliation")
         self.assertEqual(provider.call_count, 2)
@@ -283,8 +281,6 @@ class TestPortfolio(unittest.TestCase):
             patch.dict("os.environ", {"BUTTONDOWN_AUTO_SEND": "false"}),
             patch("tools.buttondown_draft.request") as provider,
         ):
-            result = publish_verified_edition(
-                edition, permalink, Path(self.temp.name) / "outbox"
-            )
+            result = publish_verified_edition(edition, permalink, Path(self.temp.name) / "outbox")
         self.assertEqual(result["status"], "disabled")
         provider.assert_not_called()

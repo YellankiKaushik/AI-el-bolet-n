@@ -367,12 +367,16 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
             candidates.append(
                 {
                     **stored,
-                    "published_at": publication.isoformat(timespec="seconds") if publication else "",
+                    "published_at": publication.isoformat(timespec="seconds")
+                    if publication
+                    else "",
                     "updated_at": updated.isoformat(timespec="seconds") if updated else "",
                     "categories": matched,
                     "retrieved_at": stamp.isoformat(timespec="seconds"),
                     "freshness_minutes": age_minutes,
-                    "freshness_date_source": "updated" if updated and updated == effective_date else "published",
+                    "freshness_date_source": "updated"
+                    if updated and updated == effective_date
+                    else "published",
                     "primary_source": _first_party(raw),
                 }
             )
@@ -395,7 +399,9 @@ def _evidence(selected):
             "source_name": item["source"],
             "source_url": item["url"],
             "publication_date": item.get("published_at", "") or "not supplied by source",
-            "updated_date": item.get("updated_at", "") or item.get("article_updated_at", "") or "not supplied by source",
+            "updated_date": item.get("updated_at", "")
+            or item.get("article_updated_at", "")
+            or "not supplied by source",
             "retrieved_at": item["retrieved_at"],
             "supporting_evidence": item.get("description", ""),
             "article_excerpt": item.get("article_excerpt", ""),
@@ -572,7 +578,9 @@ def run_agent(
             stored = db.get_stories(1000)
             selected, rejected = select_stories(raw, stored, chosen_categories, window, maximum)
             if not collect_only and selected:
-                selected = feeds.enrich_articles(selected, max_articles=maximum, deadline_seconds=18)
+                selected = feeds.enrich_articles(
+                    selected, max_articles=maximum, deadline_seconds=18
+                )
             summary = {
                 "outcome": "collection_only" if collect_only else "collecting",
                 "edition_type": edition_type,

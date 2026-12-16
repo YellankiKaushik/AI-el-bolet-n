@@ -40,7 +40,7 @@ def draft_payload(edition, origin="https://kaaush.vercel.app"):
             dates.append("Updated: " + item["updated_at"])
         body += (
             f"<h2>{escape(item['headline'])}</h2><p>{escape(item['summary'])}</p>"
-            f"<p>{escape(item['why'])}</p><p>Source: <a href=\"{escape(source_url, quote=True)}\">"
+            f'<p>{escape(item["why"])}</p><p>Source: <a href="{escape(source_url, quote=True)}">'
             f"{escape(item['source'])}</a> · {escape(' · '.join(dates))}</p>"
         )
     body += f"<p>{escape(edition['closing'])}</p>"
@@ -126,7 +126,9 @@ def _publish_reserved(ledger, state):
     _write_json(ledger, state)
     result = request("POST", "emails/" + state["provider_id"] + "/publish")
     if not _accepted_provider_status(result.get("status")):
-        raise ValueError("Provider did not confirm that subscriber delivery was queued; reconcile before retrying")
+        raise ValueError(
+            "Provider did not confirm that subscriber delivery was queued; reconcile before retrying"
+        )
     state["state"] = "queued"
     state["provider_status"] = result["status"]
     state["queued_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
@@ -141,9 +143,16 @@ def publish_verified_edition(edition, public_url, ledger_directory):
     if not os.getenv("BUTTONDOWN_API_KEY"):
         raise ValueError("Buttondown API credentials are missing; no subscriber email was sent")
     expected_url = "https://kaaush.vercel.app/newsletter/" + str(edition.get("slug", ""))
-    if public_url != expected_url or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(edition.get("slug", ""))):
-        raise ValueError("Subscriber delivery requires the exact verified public portfolio permalink")
-    if not re.fullmatch(r"signal-[1-9][0-9]*", str(edition.get("id", ""))) or type(edition.get("version")) is not int:
+    if public_url != expected_url or not re.fullmatch(
+        r"[a-z0-9]+(?:-[a-z0-9]+)*", str(edition.get("slug", ""))
+    ):
+        raise ValueError(
+            "Subscriber delivery requires the exact verified public portfolio permalink"
+        )
+    if (
+        not re.fullmatch(r"signal-[1-9][0-9]*", str(edition.get("id", "")))
+        or type(edition.get("version")) is not int
+    ):
         raise ValueError("Subscriber delivery requires the exact integer edition revision")
 
     root = Path(ledger_directory)
@@ -156,9 +165,13 @@ def publish_verified_edition(edition, public_url, ledger_directory):
         try:
             state = json.loads(ledger.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
-            raise ValueError("Existing subscriber-delivery ledger is unreadable; do not retry blindly") from error
+            raise ValueError(
+                "Existing subscriber-delivery ledger is unreadable; do not retry blindly"
+            ) from error
         if state.get("digest") != digest or state.get("public_url") != public_url:
-            raise ValueError("Existing subscriber-delivery reservation does not match this exact revision")
+            raise ValueError(
+                "Existing subscriber-delivery reservation does not match this exact revision"
+            )
         if state.get("state") == "queued":
             return {"status": "queued", "provider_status": state.get("provider_status", "")}
         if state.get("provider_id"):
@@ -209,7 +222,9 @@ def publish_verified_edition(edition, public_url, ledger_directory):
     result = request("POST", "emails", payload)
     provider_id = result.get("id", "")
     if result.get("status") != "draft" or not re.fullmatch(r"[a-zA-Z0-9_-]+", provider_id):
-        raise ValueError("Unexpected provider draft state; preserve the ledger and reconcile before retry")
+        raise ValueError(
+            "Unexpected provider draft state; preserve the ledger and reconcile before retry"
+        )
     reservation["provider_id"] = provider_id
     reservation["state"] = "draft"
     _write_json(ledger, reservation)

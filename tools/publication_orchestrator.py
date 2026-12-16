@@ -591,13 +591,14 @@ def _deliver_subscriber_digest(job, edition, permalink):
     from tools.buttondown_draft import publish_verified_edition
 
     try:
-        result = publish_verified_edition(
-            edition, permalink, ROOT / "data" / "buttondown-outbox"
-        )
+        result = publish_verified_edition(edition, permalink, ROOT / "data" / "buttondown-outbox")
     except Exception as exc:
         db.update_publication_job(
-            job["id"], stage="production_verified_email_needs_reconciliation",
-            error="The edition is public; subscriber email needs provider review (" + type(exc).__name__ + ").",
+            job["id"],
+            stage="production_verified_email_needs_reconciliation",
+            error="The edition is public; subscriber email needs provider review ("
+            + type(exc).__name__
+            + ").",
         )
         db.add_agent_notification(
             "subscriber_delivery_failed",
@@ -617,7 +618,9 @@ def _deliver_subscriber_digest(job, edition, permalink):
         )
         notify_windows("SubscriberDigestQueued")
     elif status == "daily_limit_reached":
-        db.update_publication_job(job["id"], stage="production_verified_daily_email_limit", error="")
+        db.update_publication_job(
+            job["id"], stage="production_verified_daily_email_limit", error=""
+        )
         db.add_agent_notification(
             "subscriber_delivery_skipped",
             "The edition is public; one subscriber digest was already reserved today, so this edition was not emailed.",
@@ -631,7 +634,9 @@ def _deliver_subscriber_digest(job, edition, permalink):
             issue_id=job["issue_id"],
         )
     else:
-        db.update_publication_job(job["id"], stage="production_verified_email_needs_reconciliation", error="")
+        db.update_publication_job(
+            job["id"], stage="production_verified_email_needs_reconciliation", error=""
+        )
         db.add_agent_notification(
             "subscriber_delivery_failed",
             "The edition is public; reconcile its Buttondown delivery reservation before any retry.",
@@ -663,7 +668,9 @@ def run_job(job_id):
     heartbeat_thread.start()
     try:
         # Recheck the exact DB authorization before every recovery attempt.
-        authorized_edition = public_edition(db.DB_PATH, job["issue_id"], job["published_version"], job_id)
+        authorized_edition = public_edition(
+            db.DB_PATH, job["issue_id"], job["published_version"], job_id
+        )
         existing_pr = _find_pull_request(job["branch_name"])
         if existing_pr and existing_pr["state"] == "MERGED":
             merge_sha = _merge_pull_request(job, existing_pr)
@@ -718,7 +725,11 @@ def run_job(job_id):
                 finished_at=db.now(),
             )
             notify_windows("EditionPublished")
-            _deliver_subscriber_digest(job, authorized_edition, PRODUCTION_ORIGIN + "/newsletter/" + authorized_edition["slug"])
+            _deliver_subscriber_digest(
+                job,
+                authorized_edition,
+                PRODUCTION_ORIGIN + "/newsletter/" + authorized_edition["slug"],
+            )
             return True
         db.update_publication_job(job_id, source_commit_sha=commit_sha, stage="portfolio_checks")
         _portfolio_checks(worktree)

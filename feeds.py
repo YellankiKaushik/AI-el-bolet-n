@@ -51,7 +51,20 @@ class Text(HTMLParser):
 class ArticleText(HTMLParser):
     """Extract a bounded visible excerpt and explicit publication metadata from public HTML."""
 
-    SKIP_TAGS = {"script", "style", "noscript", "svg", "iframe", "nav", "header", "footer", "aside", "form", "button", "template"}
+    SKIP_TAGS = {
+        "script",
+        "style",
+        "noscript",
+        "svg",
+        "iframe",
+        "nav",
+        "header",
+        "footer",
+        "aside",
+        "form",
+        "button",
+        "template",
+    }
     CONTENT_TAGS = {"article", "main"}
 
     def __init__(self):
@@ -76,9 +89,20 @@ class ArticleText(HTMLParser):
         ).casefold()
         value = attrs.get("content") or (attrs.get("datetime") if tag == "time" else "")
         if value:
-            if any(name in metadata for name in ("article:published_time", "datepublished", "date published")):
+            if any(
+                name in metadata
+                for name in ("article:published_time", "datepublished", "date published")
+            ):
                 self.published_at = self.published_at or value.strip()
-            elif any(name in metadata for name in ("article:modified_time", "datemodified", "date modified", "last-modified")):
+            elif any(
+                name in metadata
+                for name in (
+                    "article:modified_time",
+                    "datemodified",
+                    "date modified",
+                    "last-modified",
+                )
+            ):
                 self.updated_at = self.updated_at or value.strip()
 
     def handle_endtag(self, tag):
@@ -169,7 +193,9 @@ def parse_feed(xml_data, source):
         desc = clean(field(el, {"description", "summary", "content"}), 640)
         # Atom commonly places <updated> before <published>; prefer the original publication date.
         published_at = normalize_date(field(el, {"pubdate", "published", "published_at", "date"}))
-        updated_at = normalize_date(field(el, {"updated", "modified", "updated_at", "lastbuilddate"}))
+        updated_at = normalize_date(
+            field(el, {"updated", "modified", "updated_at", "lastbuilddate"})
+        )
         if title and valid_url(link):
             records.append(
                 {
@@ -300,13 +326,28 @@ def fetch_article_page(url, opener, timeout=5):
             if hasattr(headers, "get_content_type"):
                 content_type = headers.get_content_type().casefold()
             else:
-                content_type = str(headers.get("Content-Type", "")).split(";", 1)[0].strip().casefold()
-        if content_type and content_type not in ("text/html", "application/xhtml+xml", "text/plain"):
-            return {"status": "unsupported_content_type", "excerpt": "", "published_at": "", "updated_at": ""}
+                content_type = (
+                    str(headers.get("Content-Type", "")).split(";", 1)[0].strip().casefold()
+                )
+        if content_type and content_type not in (
+            "text/html",
+            "application/xhtml+xml",
+            "text/plain",
+        ):
+            return {
+                "status": "unsupported_content_type",
+                "excerpt": "",
+                "published_at": "",
+                "updated_at": "",
+            }
         data = response.read(MAX_ARTICLE_BYTES + 1)
         if len(data) > MAX_ARTICLE_BYTES:
             return {"status": "page_too_large", "excerpt": "", "published_at": "", "updated_at": ""}
-        charset = headers.get_content_charset() if headers and hasattr(headers, "get_content_charset") else None
+        charset = (
+            headers.get_content_charset()
+            if headers and hasattr(headers, "get_content_charset")
+            else None
+        )
     try:
         text = data.decode(charset or "utf-8", errors="replace")
     except LookupError:
@@ -319,9 +360,23 @@ def fetch_article_page(url, opener, timeout=5):
         parser.feed(text)
         excerpt = parser.excerpt()
     if ARTICLE_INJECTION_RE.search(excerpt):
-        return {"status": "prompt_injection_rejected", "excerpt": "", "published_at": "", "updated_at": ""}
-    excerpt = re.sub(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", excerpt, flags=re.IGNORECASE)
-    excerpt = re.sub(r"(?i)(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,})", "[credential redacted]", excerpt)
+        return {
+            "status": "prompt_injection_rejected",
+            "excerpt": "",
+            "published_at": "",
+            "updated_at": "",
+        }
+    excerpt = re.sub(
+        r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+        "[email redacted]",
+        excerpt,
+        flags=re.IGNORECASE,
+    )
+    excerpt = re.sub(
+        r"(?i)(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,})",
+        "[credential redacted]",
+        excerpt,
+    )
     if not excerpt:
         return {"status": "no_article_text", "excerpt": "", "published_at": "", "updated_at": ""}
     return {
@@ -353,38 +408,50 @@ def enrich_articles(stories, max_articles=6, deadline_seconds=18):
             enriched.append(result)
             continue
         if host in visited_hosts:
-            result["source_url_status"] = "RSS excerpt only; one article request per publisher per run"
+            result["source_url_status"] = (
+                "RSS excerpt only; one article request per publisher per run"
+            )
             enriched.append(result)
             continue
         if time.monotonic() >= deadline:
-            result["source_url_status"] = "RSS excerpt only; article retrieval time budget exhausted"
+            result["source_url_status"] = (
+                "RSS excerpt only; article retrieval time budget exhausted"
+            )
             enriched.append(result)
             continue
         visited_hosts.add(host)
         opener = build_opener(SameHostRedirect(host))
         remaining = max(1, int(deadline - time.monotonic()))
         if not _robots_allowed(story["url"], opener, remaining, robots_cache):
-            result["source_url_status"] = "RSS excerpt only; publisher robots policy denied or could not be verified"
+            result["source_url_status"] = (
+                "RSS excerpt only; publisher robots policy denied or could not be verified"
+            )
             enriched.append(result)
             continue
         if attempts and time.monotonic() + 0.15 < deadline:
             time.sleep(0.15)
         try:
-            page = fetch_article_page(story["url"], opener, timeout=min(5, max(1, int(deadline - time.monotonic()))))
+            page = fetch_article_page(
+                story["url"], opener, timeout=min(5, max(1, int(deadline - time.monotonic())))
+            )
             attempts += 1
             result["source_url_status"] = page["status"]
             if page["status"] == "fetched":
                 result["article_excerpt"] = page["excerpt"]
                 result["article_published_at"] = page["published_at"]
                 result["article_updated_at"] = page["updated_at"]
-                result["article_retrieved_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                result["article_retrieved_at"] = datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                )
                 if not result.get("published_at") and page["published_at"] not in ("", "invalid"):
                     result["published_at"] = page["published_at"]
                 if not result.get("updated_at") and page["updated_at"] not in ("", "invalid"):
                     result["updated_at"] = page["updated_at"]
         except Exception as error:
             attempts += 1
-            result["source_url_status"] = "RSS excerpt only; article request failed (" + type(error).__name__ + ")"
+            result["source_url_status"] = (
+                "RSS excerpt only; article request failed (" + type(error).__name__ + ")"
+            )
         enriched.append(result)
     return enriched
 
