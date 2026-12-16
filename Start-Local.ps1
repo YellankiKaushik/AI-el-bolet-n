@@ -18,6 +18,14 @@ $projectPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if (Test-Path -LiteralPath $projectPython) {
     $candidates += @{ Path = $projectPython; Args = @() }
 }
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $localPython) { $candidates += @{ Path = $localPython; Args = @() } }
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $localPython) { $candidates += @{ Path = $localPython; Args = @() } }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $candidates += @{ Path = $profilePython; Args = @() } }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $candidates += @{ Path = $profilePython; Args = @() } }
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 if ($pythonCommand -and $pythonCommand.Source -notlike '*\WindowsApps\*') {
     $candidates += @{ Path = $pythonCommand.Source; Args = @() }

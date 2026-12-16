@@ -7,7 +7,12 @@ from unittest.mock import patch
 import db
 import feeds
 from tools.publish_portfolio import export, public_edition
-from tools.buttondown_draft import create_draft, draft_payload, send_test
+from tools.buttondown_draft import (
+    create_draft,
+    draft_payload,
+    publish_verified_edition,
+    send_test,
+)
 
 
 class TestPortfolio(unittest.TestCase):
@@ -137,6 +142,7 @@ class TestPortfolio(unittest.TestCase):
             self.assertEqual(provider.call_count, 1)
             self.assertEqual(provider.call_args.args[2]["status"], "draft")
         self.assertIn("https://kaaush.vercel.app/newsletter/", draft_payload(edition)["body"])
+        self.assertIn('href="https://example.org/source"', draft_payload(edition)["body"])
 
     def test_provider_ambiguous_failure_keeps_reservation(self):
         version, job_id = self.authorize()
@@ -167,3 +173,118 @@ class TestPortfolio(unittest.TestCase):
             self.assertEqual(provider.call_args.args[2], {"recipients": ["owner@example.org"]})
             with self.assertRaises(FileExistsError):
                 send_test("fixture", reservation)
+
+    def test_verified_publication_queues_one_digest_once_per_ist_day(self):
+        version, job_id = self.authorize()
+        edition = public_edition(db.DB_PATH, self.issue, version, job_id)
+        permalink = "https://kaaush.vercel.app/newsletter/" + edition["slug"]
+        outbox = Path(self.temp.name) / "outbox"
+        with (
+            patch.dict(
+                "os.environ",
+                {"BUTTONDOWN_AUTO_SEND": "true", "BUTTONDOWN_API_KEY": "fixture-key"},
+            ),
+            patch(
+                "tools.buttondown_draft.request",
+                side_effect=[
+                    {"id": "em_fixture", "status": "draft"},
+                    {"id": "em_fixture", "status": "about_to_send"},
+                ],
+            ) as provider,
+        ):
+            first = publish_verified_edition(edition, permalink, outbox)
+            second = publish_verified_edition(edition, permalink, outbox)
+        self.assertEqual(first["status"], "queued")
+        self.assertEqual(second["status"], "queued")
+        self.assertEqual(provider.call_count, 2)
+        self.assertEqual(provider.call_args.args[1], "emails/em_fixture/publish")
+
+    def test_verified_publication_never_retries_an_ambiguous_provider_send(self):
+        version, job_id = self.authorize()
+        edition = public_edition(db.DB_PATH, self.issue, version, job_id)
+        permalink = "https://kaaush.vercel.app/newsletter/" + edition["slug"]
+        outbox = Path(self.temp.name) / "outbox"
+        with (
+            patch.dict(
+                "os.environ",
+                {"BUTTONDOWN_AUTO_SEND": "true", "BUTTONDOWN_API_KEY": "fixture-key"},
+            ),
+            patch(
+                "tools.buttondown_draft.request",
+                side_effect=[{"id": "em_uncertain", "status": "draft"}, TimeoutError],
+            ) as provider,
+        ):
+            with self.assertRaises(TimeoutError):
+                publish_verified_edition(edition, permalink, outbox)
+            with patch(
+                "tools.buttondown_draft.reconcile", return_value={"status": "draft"}
+            ):
+                result = publish_verified_edition(edition, permalink, outbox)
+        self.assertEqual(result["status"], "needs_reconciliation")
+        self.assertEqual(provider.call_count, 2)
+
+    def test_verified_publication_enforces_one_digest_per_ist_day(self):
+        first_version, first_job = self.authorize()
+        first = public_edition(db.DB_PATH, self.issue, first_version, first_job)
+        second_issue = db.create_issue(
+            {
+                "title": "Second fixture",
+                "subject": "Fixture",
+                "intro": "Second fictional intro",
+                "closing": "Fixture only",
+                "items": [
+                    {
+                        "headline": "Second fictional model",
+                        "summary": "Another fictional release",
+                        "why": "A fixture",
+                        "source": "Example",
+                        "url": "https://example.org/second-source",
+                    }
+                ],
+            }
+        )
+        db.review(second_issue, 1)
+        second_version = db.get_issue(issue_id=second_issue)["version"]
+        second_job = db.authorize_portfolio_publication(
+            second_issue, second_version, "PUBLISH TO PORTFOLIO"
+        )
+        second = public_edition(
+            db.DB_PATH, second_issue, second_job["published_version"], second_job["id"]
+        )
+        outbox = Path(self.temp.name) / "outbox"
+        with (
+            patch.dict(
+                "os.environ",
+                {"BUTTONDOWN_AUTO_SEND": "true", "BUTTONDOWN_API_KEY": "fixture-key"},
+            ),
+            patch(
+                "tools.buttondown_draft.request",
+                side_effect=[
+                    {"id": "em_first", "status": "draft"},
+                    {"id": "em_first", "status": "about_to_send"},
+                ],
+            ) as provider,
+        ):
+            first_result = publish_verified_edition(
+                first, "https://kaaush.vercel.app/newsletter/" + first["slug"], outbox
+            )
+            second_result = publish_verified_edition(
+                second, "https://kaaush.vercel.app/newsletter/" + second["slug"], outbox
+            )
+        self.assertEqual(first_result["status"], "queued")
+        self.assertEqual(second_result["status"], "daily_limit_reached")
+        self.assertEqual(provider.call_count, 2)
+
+    def test_verified_publication_is_off_by_default(self):
+        version, job_id = self.authorize()
+        edition = public_edition(db.DB_PATH, self.issue, version, job_id)
+        permalink = "https://kaaush.vercel.app/newsletter/" + edition["slug"]
+        with (
+            patch.dict("os.environ", {"BUTTONDOWN_AUTO_SEND": "false"}),
+            patch("tools.buttondown_draft.request") as provider,
+        ):
+            result = publish_verified_edition(
+                edition, permalink, Path(self.temp.name) / "outbox"
+            )
+        self.assertEqual(result["status"], "disabled")
+        provider.assert_not_called()

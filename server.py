@@ -174,8 +174,21 @@ def archive(query=None):
 
 
 def issue_page(issue):
+    def source_date_note(item):
+        dates = []
+        published = item.get("published_at", "")
+        updated = item.get("updated_at", "")
+        dates.append(
+            "Source publication date: " + published
+            if published
+            else "Source publication date not supplied"
+        )
+        if updated and updated != published:
+            dates.append("Source updated: " + updated)
+        return esc(" · ".join(dates))
+
     items = "".join(
-        f'''<article class="issue-story"><div class="story-number">0{idx} / {esc(item["source"])}</div><h2>{esc(item["headline"])}</h2><p>{esc(item["summary"])}</p>
+        f'''<article class="issue-story"><div class="story-number">0{idx} / {esc(item["source"])}</div><h2>{esc(item["headline"])}</h2><p>{esc(item["summary"])}</p><p class="source-date">{source_date_note(item)}</p>
 <div class="why-box"><span>WHY IT MATTERS</span><p>{esc(item.get("why", ""))}</p></div><a class="source-link" href="{esc(item["url"])}" target="_blank" rel="noopener noreferrer">Explore the original source ↗</a></article>'''
         for idx, item in enumerate(issue["items"], 1)
     )

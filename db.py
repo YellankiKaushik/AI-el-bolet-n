@@ -618,6 +618,9 @@ def add_agent_notification(kind, message, run_id=None, issue_id=None):
         "publication_started",
         "publication_failed",
         "publication_succeeded",
+        "subscriber_digest_queued",
+        "subscriber_delivery_failed",
+        "subscriber_delivery_skipped",
     }
     if kind not in allowed:
         raise ValueError("Unsupported agent notification")

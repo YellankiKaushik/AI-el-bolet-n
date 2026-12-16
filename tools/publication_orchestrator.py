@@ -584,6 +584,62 @@ def _merge_pull_request(job, pr, worktree=None):
     return _merge_pull_request(job, updated)
 
 
+def _deliver_subscriber_digest(job, edition, permalink):
+    """Deliver only after production verification; email failure cannot undo publication."""
+    import db
+    from tools.daily_agent import notify_windows
+    from tools.buttondown_draft import publish_verified_edition
+
+    try:
+        result = publish_verified_edition(
+            edition, permalink, ROOT / "data" / "buttondown-outbox"
+        )
+    except Exception as exc:
+        db.update_publication_job(
+            job["id"], stage="production_verified_email_needs_reconciliation",
+            error="The edition is public; subscriber email needs provider review (" + type(exc).__name__ + ").",
+        )
+        db.add_agent_notification(
+            "subscriber_delivery_failed",
+            "The portfolio edition is live, but subscriber email needs Buttondown review; do not retry until reconciled.",
+            issue_id=job["issue_id"],
+        )
+        notify_windows("SubscriberDeliveryFailed")
+        return
+
+    status = result.get("status")
+    if status == "queued":
+        db.update_publication_job(job["id"], stage="production_verified_digest_queued", error="")
+        db.add_agent_notification(
+            "subscriber_digest_queued",
+            "The verified portfolio edition was queued for the confirmed Buttondown audience.",
+            issue_id=job["issue_id"],
+        )
+        notify_windows("SubscriberDigestQueued")
+    elif status == "daily_limit_reached":
+        db.update_publication_job(job["id"], stage="production_verified_daily_email_limit", error="")
+        db.add_agent_notification(
+            "subscriber_delivery_skipped",
+            "The edition is public; one subscriber digest was already reserved today, so this edition was not emailed.",
+            issue_id=job["issue_id"],
+        )
+    elif status == "disabled":
+        db.update_publication_job(job["id"], stage="production_verified_email_disabled", error="")
+        db.add_agent_notification(
+            "subscriber_delivery_skipped",
+            "The edition is public; Buttondown subscriber email is not enabled, so no email was sent.",
+            issue_id=job["issue_id"],
+        )
+    else:
+        db.update_publication_job(job["id"], stage="production_verified_email_needs_reconciliation", error="")
+        db.add_agent_notification(
+            "subscriber_delivery_failed",
+            "The edition is public; reconcile its Buttondown delivery reservation before any retry.",
+            issue_id=job["issue_id"],
+        )
+        notify_windows("SubscriberDeliveryFailed")
+
+
 def run_job(job_id):
     import db
     from tools.daily_agent import notify_windows
@@ -607,7 +663,7 @@ def run_job(job_id):
     heartbeat_thread.start()
     try:
         # Recheck the exact DB authorization before every recovery attempt.
-        public_edition(db.DB_PATH, job["issue_id"], job["published_version"], job_id)
+        authorized_edition = public_edition(db.DB_PATH, job["issue_id"], job["published_version"], job_id)
         existing_pr = _find_pull_request(job["branch_name"])
         if existing_pr and existing_pr["state"] == "MERGED":
             merge_sha = _merge_pull_request(job, existing_pr)
@@ -628,6 +684,7 @@ def run_job(job_id):
                 finished_at=db.now(),
             )
             notify_windows("EditionPublished")
+            _deliver_subscriber_digest(job, authorized_edition, permalink)
             return True
         db.update_publication_job(job_id, stage="preparing_portfolio_branch")
         portfolio, worktree = _prepare_worktree(job)
@@ -661,6 +718,7 @@ def run_job(job_id):
                 finished_at=db.now(),
             )
             notify_windows("EditionPublished")
+            _deliver_subscriber_digest(job, authorized_edition, PRODUCTION_ORIGIN + "/newsletter/" + authorized_edition["slug"])
             return True
         db.update_publication_job(job_id, source_commit_sha=commit_sha, stage="portfolio_checks")
         _portfolio_checks(worktree)
@@ -689,6 +747,7 @@ def run_job(job_id):
             finished_at=db.now(),
         )
         notify_windows("EditionPublished")
+        _deliver_subscriber_digest(job, _edition, permalink)
         return True
     except ReleaseBlocked as exc:
         db.update_publication_job(job_id, state="blocked", stage="blocked", error=str(exc))

@@ -20,6 +20,38 @@ The dashboard shows cached **NEWS SOURCES**, all **UNPUBLISHED** editions, **PUB
 
 ![Actual dashboard with fictional edition states](screenshots/editor-dashboard.png)
 
+## Daily Windows operation
+
+The private dashboard is `http://localhost:8787/admin`. The sign-in task is intended to start it after you sign in to Windows. Updated launch scripts keep its console hidden and write operational output to the ignored `data/logs` folder. The morning and evening tasks create drafts only; they never approve or publish.
+
+After updating this checkout, run these commands from its folder in PowerShell. The first command performs an isolated live-source/local-model dry run and must pass before the schedule can be installed or updated.
+
+```powershell
+.\tools\schedule_agent.ps1 -Action Test
+.\tools\schedule_agent.ps1 -Action Update
+.\tools\local_dashboard.ps1 -Action Update
+```
+
+The default triggers are **07:00 and 19:00 Asia/Kolkata**. To change them, pass both times to the update command after its dry run, for example `-Action Update -MorningTime '07:30' -EveningTime '19:30'`. The tasks run only while the laptop is on and your Windows account is signed in. `StartWhenAvailable` catches missed triggers after sign-in. If an update refuses a task because its path or run-as account differs, inspect that exact task in Task Scheduler; do not replace an unrelated task.
+
+In **AI agent**, choose **Run agent now** for a manual run. Review the latest execution and the private run history there. Scheduled runs write `data/logs/agent-morning.log` or `agent-evening.log`; dashboard output is in `data/logs/dashboard.log` and `dashboard-error.log`. Ollama must be installed and running locally with the configured model. A missing model or failed network source is recorded as a failure; the agent does not download a model or use cloud AI.
+
+### Review, revise, reject and publish
+
+Open a pending card with **Review draft**. Check the factual headline, summary, why-it-matters text, publication/update dates, source and original link. The fetched article excerpt is private review evidence; it is not automatically published. Edit and save any correction before reviewing. Use **Request AI revision** with a short written note when you want wording changed; each saved revision returns to an unapproved draft. Use **Reject this revision** for unwanted content.
+
+Only after you are satisfied, submit the exact revision for review and approve it. Then deliberately authorize **Publish to portfolio** from the editor. The worker exports only public edition fields, runs the repository checks, uses the normal pull request and protected preview flow, and verifies the production page and sitemap before reporting success. A failed technical step appears in **Portfolio releases** and can be checked or retried from there. Never treat an approval or a draft as proof that the website is public.
+
+### Subscriptions, notifications and recovery
+
+The public portfolio subscription form requires a Buttondown account and its `VITE_BUTTONDOWN_USERNAME` production setting. Confirmations and unsubscribe handling are hosted by the provider, so signup can remain available while your laptop is off. The account and production setting are not configured yet.
+
+Subscriber email after a verified public release is separately off by default. It requires an owner-managed `BUTTONDOWN_API_KEY` and `BUTTONDOWN_AUTO_SEND=true` in the private local configuration. When enabled, the outbox sends at most one digest per IST day and records the exact edition revision; an uncertain provider response is held for reconciliation instead of being resent. A new Buttondown account may need a paid plan for API integrations, so check the account entitlement before enabling this setting. Do not paste the key into GitHub or Vercel browser variables.
+
+Windows notifications report a ready draft, failed execution, source warning, successful public release and subscriber-delivery outcome. In the **AI agent** tab, **Pause scheduled execution** and **Resume scheduled execution** pause/resume the recurring triggers; the equivalent PowerShell controls are `-Action Pause` and `-Action Resume`.
+
+To stop only the dashboard process for this checkout, run `.\tools\local_dashboard.ps1 -Action Stop`. To remove its sign-in task and the two recurring tasks, run `.\tools\local_dashboard.ps1 -Action Remove` and `.\tools\schedule_agent.ps1 -Action Remove`. Removing tasks preserves drafts and run history. The foreground `Start-Local.ps1` launcher remains available for interactive diagnosis; use Ctrl+C in that terminal to stop it.
+
 ## Prepare your first edition
 
 ### Collect and select

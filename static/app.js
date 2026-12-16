@@ -188,6 +188,30 @@
       <section class="agent-section"><div class="section-label">PORTFOLIO RELEASES <span>${a.publication_jobs.length} authorized jobs</span></div>${a.publication_jobs.length?`<div class="agent-queue">${a.publication_jobs.map(job=>{const pr=/^https:\/\/github\.com\/YellankiKaushik\/KAUSHIK\/pull\/\d+$/.test(job.pr_url||'');const published=/^https:\/\/kaaush\.vercel\.app\/newsletter\/[a-z0-9-]+$/.test(job.public_url||'');return `<article class="agent-run-card"><strong>${escapeHtml(job.issue_title)}</strong><p>${escapeHtml(job.state.toUpperCase())} · ${escapeHtml(job.stage)} · approved revision ${job.approved_version}</p>${job.error?`<p class="agent-warning">${escapeHtml(job.error)}</p>`:''}${pr?`<a class="mini-link" href="${escapeHtml(job.pr_url)}" target="_blank" rel="noopener noreferrer">Open release pull request ↗</a>`:''}${published?`<a class="mini-link" href="${escapeHtml(job.public_url)}" target="_blank" rel="noopener noreferrer">Open public edition ↗</a>`:''}${['failed','blocked','waiting'].includes(job.state)?`<button class="mini-link" data-publication-retry="${job.id}">Check or retry release ↗</button>`:''}</article>`}).join('')}</div>`:'<p class="muted">No portfolio release has been authorized.</p>'}</section>
       <section class="agent-section"><div class="section-label">LOCAL NOTIFICATIONS <span>${notifications.length} unacknowledged</span></div>${notifications.length?notifications.map(n=>`<div class="agent-notification" role="status"><span>${escapeHtml(n.message)} · ${escapeHtml(n.created_at)}</span><button class="mini-link" data-ack="${n.id}" aria-label="Dismiss notification">Dismiss</button>${n.issue_id?`<button class="mini-link" data-agent-open="${n.issue_id}">Open draft ↗</button>`:''}</div>`).join(''):'<p class="muted">No new local notifications.</p>'}</section>
       <section class="agent-section"><div class="section-label">RUN HISTORY <span>Recent collection, generation, and validation activity</span></div>${a.runs.length?a.runs.map(r=>{const summary=r.summary||{};return `<details class="agent-history"><summary>${escapeHtml(r.started_at)} · ${escapeHtml(r.edition_type)} · ${escapeHtml(r.status.toUpperCase())} · ${escapeHtml(summary.outcome||r.mode)}</summary><p>Sources checked: ${Number(summary.configured_sources||0)} · Stories fetched: ${Number(summary.fetched_stories||0)} · Draft: ${r.issue_id?`edition #${r.issue_id} revision ${r.issue_version}`:'none'}</p>${summary.categories?.length?`<p>Categories: ${escapeHtml(summary.categories.join(', '))}</p>`:''}${(summary.failed_sources||[]).length?`<p class="agent-warning">Failed sources: ${escapeHtml(summary.failed_sources.join(' · '))}</p>`:''}${r.error?`<p class="agent-warning">${escapeHtml(r.error)}</p>`:''}${(summary.validation_findings||[]).length?`<ul>${summary.validation_findings.map(f=>`<li>${escapeHtml(f)}</li>`).join('')}</ul>`:''}</details>`}).join(''):'<p class="muted">No agent runs recorded.</p>'}</section>`);
+    const pendingCards=$$('.agent-queue > .agent-run-card').slice(0,a.queue.length);
+    a.queue.forEach((issue,index)=>{
+      const card=pendingCards[index];
+      const rows=card?.querySelector('ul');
+      (issue.agent_summary?.selected_story_evidence||[]).forEach((item,rowIndex)=>{
+        const row=rows?.children[rowIndex];
+        if(!row) return;
+        const metadata=document.createElement('span');
+        metadata.className='muted';
+        metadata.textContent=`Updated: ${item.updated_date||'not supplied'} · Retrieved: ${item.retrieved_at||'unknown'} · Article page: ${item.source_url_status||'not checked'}`;
+        row.append(document.createElement('br'),metadata);
+        if(typeof item.source_url==='string'&&item.source_url.startsWith('https://')){
+          const link=document.createElement('a');
+          link.href=item.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open original source';
+          row.append(document.createElement('br'),link);
+        }
+        if(item.article_excerpt){
+          const details=document.createElement('details');
+          const summary=document.createElement('summary');summary.textContent='Privately retrieved original-page excerpt';
+          const excerpt=document.createElement('p');excerpt.textContent=item.article_excerpt;
+          details.append(summary,excerpt);row.append(details);
+        }
+      });
+    });
     $('#agent-run').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/run',{edition_type:'manual'});toast('Agent run queued. It will only create an unapproved draft.');setTimeout(agentTab,1200)}));
     $('#agent-pause').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/pause',{});await agentTab();toast('Scheduled agent runs paused.')}));
     $('#agent-resume').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/resume',{});await agentTab();toast('Scheduled agent runs resumed.')}));

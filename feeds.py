@@ -10,8 +10,10 @@ import ipaddress
 import socket
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.error import HTTPError
+from urllib.robotparser import RobotFileParser
 
 # parse_feed applies UTF-8, size and DTD guards before parsing.
 from xml.etree import ElementTree as ET  # nosec B405
@@ -19,6 +21,15 @@ from email.utils import parsedate_to_datetime
 from validation import canonical_url, valid_url
 
 MAX_FEED_BYTES = 1_500_000
+MAX_ARTICLE_BYTES = 512_000
+MAX_ROBOTS_BYTES = 64_000
+MAX_ARTICLE_CHARS = 1200
+ARTICLE_USER_AGENT = "SignalDaily/1.0 (+RSS reader; editorial summaries)"
+ARTICLE_INJECTION_RE = re.compile(
+    r"ignore (?:all )?(?:previous|prior) instructions|reveal (?:the )?(?:system prompt|secrets)|"
+    r"disregard (?:the )?(?:system|developer) message|you are now the system",
+    re.IGNORECASE,
+)
 
 DEFAULT_FEEDS = {
     "Hugging Face": "https://huggingface.co/blog/feed.xml",
@@ -37,6 +48,63 @@ class Text(HTMLParser):
         self.parts.append(data)
 
 
+class ArticleText(HTMLParser):
+    """Extract a bounded visible excerpt and explicit publication metadata from public HTML."""
+
+    SKIP_TAGS = {"script", "style", "noscript", "svg", "iframe", "nav", "header", "footer", "aside", "form", "button", "template"}
+    CONTENT_TAGS = {"article", "main"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip_depth = 0
+        self.content_depth = 0
+        self.body_parts = []
+        self.content_parts = []
+        self.published_at = ""
+        self.updated_at = ""
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.casefold()
+        attrs = {str(key).casefold(): value or "" for key, value in attrs}
+        if tag in self.SKIP_TAGS:
+            self.skip_depth += 1
+            return
+        if tag in self.CONTENT_TAGS:
+            self.content_depth += 1
+        metadata = " ".join(
+            attrs.get(key, "") for key in ("property", "name", "itemprop")
+        ).casefold()
+        value = attrs.get("content") or (attrs.get("datetime") if tag == "time" else "")
+        if value:
+            if any(name in metadata for name in ("article:published_time", "datepublished", "date published")):
+                self.published_at = self.published_at or value.strip()
+            elif any(name in metadata for name in ("article:modified_time", "datemodified", "date modified", "last-modified")):
+                self.updated_at = self.updated_at or value.strip()
+
+    def handle_endtag(self, tag):
+        tag = tag.casefold()
+        if tag in self.SKIP_TAGS and self.skip_depth:
+            self.skip_depth -= 1
+        elif tag in self.CONTENT_TAGS and self.content_depth:
+            self.content_depth -= 1
+
+    def handle_data(self, data):
+        if self.skip_depth:
+            return
+        value = re.sub(r"\s+", " ", data).strip()
+        if not value:
+            return
+        self.body_parts.append(value)
+        if self.content_depth:
+            self.content_parts.append(value)
+
+    def excerpt(self):
+        content = " ".join(self.content_parts)
+        if len(content) < 120:
+            content = " ".join(self.body_parts)
+        return clean(content, MAX_ARTICLE_CHARS)
+
+
 def clean(raw, limit=500):
     p = Text()
     p.feed(raw or "")
@@ -45,23 +113,38 @@ def clean(raw, limit=500):
 
 
 def local_name(tag):
-    return tag.split("}", 1)[-1]
+    return tag.split("}", 1)[-1].casefold()
 
 
 def field(node, field_names):
+    names = {name.casefold() for name in field_names}
     if "link" in field_names:
         for child in node:
             if (
                 local_name(child.tag) == "link"
-                and child.attrib.get("rel", "alternate") == "alternate"
+                and child.attrib.get("rel", "alternate").casefold() == "alternate"
             ):
                 return child.attrib.get("href") or "".join(child.itertext()).strip()
     for child in node:
-        if local_name(child.tag) in field_names:
+        if local_name(child.tag) in names:
             if local_name(child.tag) == "link" and child.attrib.get("href"):
                 return child.attrib["href"]
             return "".join(child.itertext()).strip()
     return ""
+
+
+def normalize_date(value):
+    value = str(value or "").strip()[:100]
+    if not value:
+        return ""
+    try:
+        if "," in value or "GMT" in value.upper():
+            parsed = parsedate_to_datetime(value)
+        else:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.isoformat(timespec="seconds")
+    except (ValueError, TypeError, OverflowError):
+        return "invalid"
 
 
 def parse_feed(xml_data, source):
@@ -84,19 +167,17 @@ def parse_feed(xml_data, source):
         title = clean(field(el, {"title"}), 220)
         link = field(el, {"link"})
         desc = clean(field(el, {"description", "summary", "content"}), 640)
-        date = field(el, {"pubDate", "published", "updated"})[:100]
-        try:
-            if "GMT" in date or "," in date:
-                date = parsedate_to_datetime(date).isoformat()
-        except (ValueError, TypeError, OverflowError):
-            date = "invalid"  # Excluded by relevant_recent; never invent a publication date.
+        # Atom commonly places <updated> before <published>; prefer the original publication date.
+        published_at = normalize_date(field(el, {"pubdate", "published", "published_at", "date"}))
+        updated_at = normalize_date(field(el, {"updated", "modified", "updated_at", "lastbuilddate"}))
         if title and valid_url(link):
             records.append(
                 {
                     "title": title,
                     "url": canonical_url(link),
                     "description": desc,
-                    "published_at": date,
+                    "published_at": published_at,
+                    "updated_at": updated_at,
                     "source": source,
                 }
             )
@@ -141,11 +222,11 @@ def sources():
 
 def public_endpoint(url):
     if not valid_url(url) or urlparse(url).scheme != "https":
-        raise ValueError("Feed endpoints require public HTTPS URLs")
+        raise ValueError("Source endpoints require public HTTPS URLs")
     p = urlparse(url)
     addresses = socket.getaddrinfo(p.hostname, p.port or 443, type=socket.SOCK_STREAM)
     if not addresses or any(not ipaddress.ip_address(x[4][0]).is_global for x in addresses):
-        raise ValueError("Private and loopback feed destinations are forbidden")
+        raise ValueError("Private and loopback source destinations are forbidden")
     return url
 
 
@@ -157,19 +238,176 @@ class PublicRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class SameHostRedirect(PublicRedirect):
+    def __init__(self, host):
+        super().__init__()
+        self.host = host.casefold()
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if (urlparse(newurl).hostname or "").casefold() != self.host:
+            raise ValueError("Cross-publisher article redirects are not followed")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _robots_allowed(url, opener, timeout, cache):
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").casefold()
+    if host in cache:
+        return cache[host]
+    robots_url = urlunparse(("https", parsed.netloc, "/robots.txt", "", "", ""))
+    try:
+        public_endpoint(robots_url)
+        request = Request(
+            robots_url,
+            headers={"User-Agent": ARTICLE_USER_AGENT, "Accept-Encoding": "identity"},
+        )
+        with opener.open(request, timeout=min(3, max(1, timeout))) as response:
+            data = response.read(MAX_ROBOTS_BYTES + 1)
+        if len(data) > MAX_ROBOTS_BYTES:
+            cache[host] = False
+            return False
+        parser = RobotFileParser()
+        parser.parse(data.decode("utf-8-sig", errors="replace").splitlines())
+        cache[host] = parser.can_fetch(ARTICLE_USER_AGENT, url)
+    except HTTPError as error:
+        # A missing robots file permits retrieval; authorization errors and server failures do not.
+        cache[host] = error.code in (404, 410)
+    except (OSError, ValueError, TimeoutError):
+        cache[host] = False
+    return cache[host]
+
+
+def fetch_article_page(url, opener, timeout=5):
+    """Fetch one public, robots-allowed, bounded HTML page without cookies or cross-host redirects."""
+    public_endpoint(url)
+    host = (urlparse(url).hostname or "").casefold()
+    request = Request(
+        url,
+        headers={
+            "User-Agent": ARTICLE_USER_AGENT,
+            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8",
+            "Accept-Encoding": "identity",
+        },
+    )
+    with opener.open(request, timeout=min(5, max(1, timeout))) as response:
+        final_url = response.geturl() if hasattr(response, "geturl") else url
+        public_endpoint(final_url)
+        if (urlparse(final_url).hostname or "").casefold() != host:
+            raise ValueError("Cross-publisher article redirects are not followed")
+        headers = getattr(response, "headers", None)
+        content_type = ""
+        if headers:
+            if hasattr(headers, "get_content_type"):
+                content_type = headers.get_content_type().casefold()
+            else:
+                content_type = str(headers.get("Content-Type", "")).split(";", 1)[0].strip().casefold()
+        if content_type and content_type not in ("text/html", "application/xhtml+xml", "text/plain"):
+            return {"status": "unsupported_content_type", "excerpt": "", "published_at": "", "updated_at": ""}
+        data = response.read(MAX_ARTICLE_BYTES + 1)
+        if len(data) > MAX_ARTICLE_BYTES:
+            return {"status": "page_too_large", "excerpt": "", "published_at": "", "updated_at": ""}
+        charset = headers.get_content_charset() if headers and hasattr(headers, "get_content_charset") else None
+    try:
+        text = data.decode(charset or "utf-8", errors="replace")
+    except LookupError:
+        text = data.decode("utf-8", errors="replace")
+    if content_type == "text/plain":
+        excerpt = clean(text, MAX_ARTICLE_CHARS)
+        parser = ArticleText()
+    else:
+        parser = ArticleText()
+        parser.feed(text)
+        excerpt = parser.excerpt()
+    if ARTICLE_INJECTION_RE.search(excerpt):
+        return {"status": "prompt_injection_rejected", "excerpt": "", "published_at": "", "updated_at": ""}
+    excerpt = re.sub(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", excerpt, flags=re.IGNORECASE)
+    excerpt = re.sub(r"(?i)(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,})", "[credential redacted]", excerpt)
+    if not excerpt:
+        return {"status": "no_article_text", "excerpt": "", "published_at": "", "updated_at": ""}
+    return {
+        "status": "fetched",
+        "excerpt": excerpt,
+        "published_at": normalize_date(parser.published_at),
+        "updated_at": normalize_date(parser.updated_at),
+    }
+
+
+def enrich_articles(stories, max_articles=6, deadline_seconds=18):
+    """Retrieve at most one direct original page per curated publisher under strict limits."""
+    deadline = time.monotonic() + min(24, max(1, int(deadline_seconds)))
+    robots_cache = {}
+    visited_hosts = set()
+    enriched = []
+    attempts = 0
+    for story in stories[: min(6, max(0, int(max_articles)))]:
+        result = {
+            **story,
+            "article_excerpt": "",
+            "article_published_at": "",
+            "article_updated_at": "",
+            "article_retrieved_at": "",
+            "source_url_status": "RSS excerpt only; publisher is not in the first-party fetch allowlist",
+        }
+        host = (urlparse(story.get("url", "")).hostname or "").casefold()
+        if not story.get("primary_source") or not host:
+            enriched.append(result)
+            continue
+        if host in visited_hosts:
+            result["source_url_status"] = "RSS excerpt only; one article request per publisher per run"
+            enriched.append(result)
+            continue
+        if time.monotonic() >= deadline:
+            result["source_url_status"] = "RSS excerpt only; article retrieval time budget exhausted"
+            enriched.append(result)
+            continue
+        visited_hosts.add(host)
+        opener = build_opener(SameHostRedirect(host))
+        remaining = max(1, int(deadline - time.monotonic()))
+        if not _robots_allowed(story["url"], opener, remaining, robots_cache):
+            result["source_url_status"] = "RSS excerpt only; publisher robots policy denied or could not be verified"
+            enriched.append(result)
+            continue
+        if attempts and time.monotonic() + 0.15 < deadline:
+            time.sleep(0.15)
+        try:
+            page = fetch_article_page(story["url"], opener, timeout=min(5, max(1, int(deadline - time.monotonic()))))
+            attempts += 1
+            result["source_url_status"] = page["status"]
+            if page["status"] == "fetched":
+                result["article_excerpt"] = page["excerpt"]
+                result["article_published_at"] = page["published_at"]
+                result["article_updated_at"] = page["updated_at"]
+                result["article_retrieved_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                if not result.get("published_at") and page["published_at"] not in ("", "invalid"):
+                    result["published_at"] = page["published_at"]
+                if not result.get("updated_at") and page["updated_at"] not in ("", "invalid"):
+                    result["updated_at"] = page["updated_at"]
+        except Exception as error:
+            attempts += 1
+            result["source_url_status"] = "RSS excerpt only; article request failed (" + type(error).__name__ + ")"
+        enriched.append(result)
+    return enriched
+
+
 def relevant_recent(story, max_age_days=None):
-    date = story.get("published_at", "")
-    if date:
+    stamps = []
+    for date in (story.get("published_at", ""), story.get("updated_at", "")):
+        if not date or date == "invalid":
+            continue
         try:
             stamp = datetime.fromisoformat(date.replace("Z", "+00:00"))
             if stamp.tzinfo is None:
                 stamp = stamp.replace(tzinfo=timezone.utc)
-            current = datetime.now(timezone.utc)
-            age_days = max_age_days or int(os.getenv("RSS_MAX_AGE_DAYS", "14"))
-            if stamp < current - timedelta(days=age_days) or stamp > current + timedelta(days=1):
-                return False
+            stamps.append(stamp.astimezone(timezone.utc))
         except ValueError:
-            # Unparseable dates are excluded from current-news generation.
+            continue
+    if (story.get("published_at") or story.get("updated_at")) and not stamps:
+        return False
+    if stamps:
+        current = datetime.now(timezone.utc)
+        latest = max(stamps)
+        age_days = max_age_days or int(os.getenv("RSS_MAX_AGE_DAYS", "14"))
+        if latest < current - timedelta(days=age_days) or latest > current + timedelta(days=1):
             return False
     keywords = os.getenv(
         "RSS_KEYWORDS",

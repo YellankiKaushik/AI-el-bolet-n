@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('DraftReady', 'ExecutionFailed', 'SourceWarning', 'RevisionReady', 'EditionPublished', 'PublicationFailed')]
+    [ValidateSet('DraftReady', 'ExecutionFailed', 'SourceWarning', 'RevisionReady', 'EditionPublished', 'PublicationFailed', 'SubscriberDigestQueued', 'SubscriberDeliveryFailed')]
     [string]$Kind
 )
 
@@ -13,6 +13,8 @@ $messages = @{
     RevisionReady = @('Signal Daily revision ready', 'A new unapproved revision is waiting in the editor.')
     EditionPublished = @('Signal Daily published to portfolio', 'The authorized edition passed GitHub and Vercel checks and is public on the portfolio.')
     PublicationFailed = @('Signal Daily portfolio release needs attention', 'An authorized publication is blocked or failed. Open the private dashboard for its release status.')
+    SubscriberDigestQueued = @('Signal Daily digest queued', 'The verified public edition was queued for consenting subscribers.')
+    SubscriberDeliveryFailed = @('Signal Daily subscriber delivery needs attention', 'The public edition is live, but its subscriber email needs review in Buttondown.')
 }
 
 Add-Type -AssemblyName System.Windows.Forms

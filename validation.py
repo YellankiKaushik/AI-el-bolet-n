@@ -81,6 +81,7 @@ def verify_issue(data, complete=False):
             ("source_title", 240),
             ("source_description", 1200),
             ("published_at", 100),
+            ("updated_at", 100),
         ):
             out[key] = text(item, key, limit)
         items.append(out)

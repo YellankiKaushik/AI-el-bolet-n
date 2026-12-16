@@ -155,6 +155,8 @@ def notify_windows(kind):
         "RevisionReady",
         "EditionPublished",
         "PublicationFailed",
+        "SubscriberDigestQueued",
+        "SubscriberDeliveryFailed",
     }:
         return
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
@@ -324,11 +326,16 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
             key = canonical_url(raw["url"])
             stored = by_url.get(key)
             publication = _parse_date(raw.get("published_at"))
+            updated = _parse_date(raw.get("updated_at"))
+            effective_date = max(
+                (value for value in (publication, updated) if value is not None),
+                default=None,
+            )
             if (
                 not stored
-                or not publication
-                or publication < cutoff
-                or publication > stamp + timedelta(hours=1)
+                or not effective_date
+                or effective_date < cutoff
+                or effective_date > stamp + timedelta(hours=1)
             ):
                 rejected["stale_or_missing_date"] += 1
                 continue
@@ -356,14 +363,16 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
                 rejected["duplicate"] += 1
                 continue
             seen_titles.append(title)
-            age_minutes = max(0, int((stamp - publication).total_seconds() / 60))
+            age_minutes = max(0, int((stamp - effective_date).total_seconds() / 60))
             candidates.append(
                 {
                     **stored,
-                    "published_at": publication.isoformat(timespec="seconds"),
+                    "published_at": publication.isoformat(timespec="seconds") if publication else "",
+                    "updated_at": updated.isoformat(timespec="seconds") if updated else "",
                     "categories": matched,
                     "retrieved_at": stamp.isoformat(timespec="seconds"),
                     "freshness_minutes": age_minutes,
+                    "freshness_date_source": "updated" if updated and updated == effective_date else "published",
                     "primary_source": _first_party(raw),
                 }
             )
@@ -385,11 +394,15 @@ def _evidence(selected):
             "original_headline": item["title"],
             "source_name": item["source"],
             "source_url": item["url"],
-            "publication_date": item["published_at"],
+            "publication_date": item.get("published_at", "") or "not supplied by source",
+            "updated_date": item.get("updated_at", "") or item.get("article_updated_at", "") or "not supplied by source",
             "retrieved_at": item["retrieved_at"],
             "supporting_evidence": item.get("description", ""),
+            "article_excerpt": item.get("article_excerpt", ""),
+            "article_retrieved_at": item.get("article_retrieved_at", ""),
+            "source_url_status": item.get("source_url_status", "RSS excerpt only"),
             "categories": item["categories"],
-            "freshness_assessment": f"published {item['freshness_minutes']} minutes before collection",
+            "freshness_assessment": f"{item['freshness_date_source']} date was {item['freshness_minutes']} minutes before collection",
             "duplicate_assessment": "no matching URL or high-similarity recent headline found",
             "relevance_assessment": "matches configured categories: "
             + ", ".join(item["categories"]),
@@ -398,9 +411,10 @@ def _evidence(selected):
             if item["primary_source"]
             else "publisher relationship not established automatically",
             "unresolved_factual_concerns": [
-                "Feed excerpt is not a complete fact check; open the original source before approval."
+                "Open the original source and verify every factual claim before approval."
+                if item.get("article_excerpt")
+                else "Only the feed excerpt was available; open the original source before approval."
             ],
-            "source_url_status": "HTTPS syntax checked; article page was not fetched",
         }
         for item in selected
     ]
@@ -416,7 +430,7 @@ def validate_generated(result, selected, minimum):
         number
         for source in selected
         for number in NUMBER_RE.findall(
-            f"{source.get('title', '')} {source.get('description', '')}"
+            f"{source.get('title', '')} {source.get('description', '')} {source.get('article_excerpt', '')}"
         )
     }
     generated_header = " ".join(
@@ -448,7 +462,10 @@ def validate_generated(result, selected, minimum):
             findings.append("Generated story contains unsafe HTML-like markup")
         if SECRET_RE.search(prose) or EMAIL_RE.search(prose):
             findings.append("Generated story may contain private data or credentials")
-        source_text = f"{evidence['title']} {evidence.get('description', '')}"
+        source_text = (
+            f"{evidence['title']} {evidence.get('description', '')} "
+            f"{evidence.get('article_excerpt', '')}"
+        )
         source_numbers = set(NUMBER_RE.findall(source_text))
         claimed_numbers = set(NUMBER_RE.findall(prose))
         if not claimed_numbers <= source_numbers:
@@ -554,6 +571,8 @@ def run_agent(
             inserted = db.insert_stories(raw)
             stored = db.get_stories(1000)
             selected, rejected = select_stories(raw, stored, chosen_categories, window, maximum)
+            if not collect_only and selected:
+                selected = feeds.enrich_articles(selected, max_articles=maximum, deadline_seconds=18)
             summary = {
                 "outcome": "collection_only" if collect_only else "collecting",
                 "edition_type": edition_type,

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Test', 'Install', 'Status', 'Pause', 'Resume', 'Remove')]
+    [ValidateSet('Test', 'Install', 'Update', 'Status', 'Pause', 'Resume', 'Remove')]
     [string]$Action,
     [string]$MorningTime,
     [string]$EveningTime
@@ -13,6 +13,14 @@ $pythonCandidates = @()
 if ($env:SIGNAL_DAILY_PYTHON) { $pythonCandidates += $env:SIGNAL_DAILY_PYTHON }
 $projectPython = Join-Path $projectRoot '.venv\Scripts\python.exe'
 if (Test-Path -LiteralPath $projectPython) { $pythonCandidates += $projectPython }
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $localPython) { $pythonCandidates += $localPython }
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $localPython) { $pythonCandidates += $localPython }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $pythonCandidates += $profilePython }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $pythonCandidates += $profilePython }
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 if ($pythonCommand -and $pythonCommand.Source -notlike '*\WindowsApps\*') {
     $pythonCandidates += $pythonCommand.Source
@@ -30,11 +38,13 @@ foreach ($candidate in $pythonCandidates) {
 if (-not $python) { throw 'A verified Python 3.11+ executable was not found.' }
 
 $agent = Join-Path $projectRoot 'tools\daily_agent.py'
+$agentRunner = Join-Path $projectRoot 'tools\run_scheduled_agent.ps1'
+$powershell = (Get-Command powershell.exe -ErrorAction Stop).Source
 $testMarker = Join-Path $projectRoot '.tmp\scheduler-manual-test.json'
 $taskNames = @('SignalDaily-Morning', 'SignalDaily-Evening')
 $filesForFingerprint = @(
     'tools/daily_agent.py', 'tools/schedule_agent.ps1', 'db.py', 'feeds.py',
-    'llm.py', 'config.py', 'validation.py'
+    'tools/run_scheduled_agent.ps1', 'llm.py', 'config.py', 'validation.py'
 )
 
 function Get-AgentFingerprint {
@@ -63,7 +73,7 @@ function Get-DefaultTimes {
     }
 }
 
-if ($Action -in @('Test', 'Install')) {
+if ($Action -in @('Test', 'Install', 'Update')) {
     $zone = [TimeZoneInfo]::Local.Id
     if ($zone -notmatch 'India|Kolkata|Calcutta') {
         throw "Windows time zone must be Asia/Kolkata before scheduling; current zone ID is $zone."
@@ -96,7 +106,7 @@ switch ($Action) {
         $marker | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $testMarker -Encoding UTF8
         Write-Output 'Manual isolated dry-run passed. No production database write was made.'
     }
-    'Install' {
+    { $_ -in @('Install', 'Update') } {
         if (-not (Test-Path -LiteralPath $testMarker)) {
             throw 'Run -Action Test successfully before installing recurring tasks.'
         }
@@ -113,31 +123,64 @@ switch ($Action) {
         foreach ($time in @($MorningTime, $EveningTime)) {
             [void][DateTime]::ParseExact($time, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         }
+        $existingTasks = @{}
+        $tasksWithSameNames = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -in $taskNames })
+        $unexpectedPaths = @($tasksWithSameNames | Where-Object { $_.TaskPath -ne '\' })
+        if ($unexpectedPaths) {
+            throw 'A Signal Daily task name already exists outside the expected root folder; inspect it before installing or updating to avoid duplicates.'
+        }
         foreach ($name in $taskNames) {
-            if (Get-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue) {
-                throw "Task '$name' already exists; refusing to overwrite it."
+            $existing = Get-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue
+            if ($Action -eq 'Install' -and $existing) {
+                throw "Task '$name' already exists; use -Action Update only after verifying this is the Signal Daily task."
             }
+            if ($Action -eq 'Update' -and $existing) {
+                $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+                if ($existing.Principal.UserId -ne $currentUser -or "$($existing.Principal.RunLevel)" -notin @('Limited', '0')) {
+                    throw "Task '$name' is not a limited-rights task for the current user; refusing to change it."
+                }
+                $expected = [regex]::Escape($projectRoot)
+                $expectedAgent = [regex]::Escape((Join-Path $projectRoot 'tools\daily_agent.py'))
+                $expectedRunner = [regex]::Escape($agentRunner)
+                $owned = $false
+                foreach ($taskAction in $existing.Actions) {
+                    if (($taskAction.Execute -match 'python|powershell') -and
+                        (($taskAction.Arguments -match $expectedAgent) -or ($taskAction.Arguments -match $expectedRunner))) {
+                        $owned = $true
+                    }
+                }
+                if (-not $owned) { throw "Task '$name' does not point to this project checkout; refusing to change it." }
+            }
+            $existingTasks[$name] = $existing
         }
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
         $taskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
             -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 2 `
             -RestartInterval (New-TimeSpan -Minutes 5) -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
-        $morningAction = New-ScheduledTaskAction -Execute $python `
-            -Argument "`"$agent`" --scheduled --edition morning" -WorkingDirectory $projectRoot
-        $eveningAction = New-ScheduledTaskAction -Execute $python `
-            -Argument "`"$agent`" --scheduled --edition evening" -WorkingDirectory $projectRoot
+        $morningAction = New-ScheduledTaskAction -Execute $powershell `
+            -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$agentRunner`" -Edition morning" -WorkingDirectory $projectRoot
+        $eveningAction = New-ScheduledTaskAction -Execute $powershell `
+            -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$agentRunner`" -Edition evening" -WorkingDirectory $projectRoot
         $morningTrigger = New-ScheduledTaskTrigger -Daily -At ([DateTime]::ParseExact($MorningTime, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture))
         $eveningTrigger = New-ScheduledTaskTrigger -Daily -At ([DateTime]::ParseExact($EveningTime, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture))
-        Register-ScheduledTask -TaskPath '\' -TaskName $taskNames[0] -Action $morningAction -Trigger $morningTrigger `
-            -Principal $principal -Settings $taskSettings -Description 'Signal Daily morning draft collection; never approves or publishes.' | Out-Null
+        if ($existingTasks[$taskNames[0]]) {
+            Set-ScheduledTask -TaskPath '\' -TaskName $taskNames[0] -Action $morningAction -Trigger $morningTrigger | Out-Null
+        } else {
+            Register-ScheduledTask -TaskPath '\' -TaskName $taskNames[0] -Action $morningAction -Trigger $morningTrigger `
+                -Principal $principal -Settings $taskSettings -Description 'Signal Daily morning draft collection; never approves or publishes.' | Out-Null
+        }
         try {
-            Register-ScheduledTask -TaskPath '\' -TaskName $taskNames[1] -Action $eveningAction -Trigger $eveningTrigger `
-                -Principal $principal -Settings $taskSettings -Description 'Signal Daily evening draft collection; never approves or publishes.' | Out-Null
+            if ($existingTasks[$taskNames[1]]) {
+                Set-ScheduledTask -TaskPath '\' -TaskName $taskNames[1] -Action $eveningAction -Trigger $eveningTrigger | Out-Null
+            } else {
+                Register-ScheduledTask -TaskPath '\' -TaskName $taskNames[1] -Action $eveningAction -Trigger $eveningTrigger `
+                    -Principal $principal -Settings $taskSettings -Description 'Signal Daily evening draft collection; never approves or publishes.' | Out-Null
+            }
             Invoke-AgentControl @('--set-schedule', 'enabled', '--morning-time', $MorningTime, '--evening-time', $EveningTime)
         } catch {
-            Unregister-ScheduledTask -TaskPath '\' -TaskName $taskNames[0] -Confirm:$false -ErrorAction SilentlyContinue
-            Unregister-ScheduledTask -TaskPath '\' -TaskName $taskNames[1] -Confirm:$false -ErrorAction SilentlyContinue
+            if (-not $existingTasks[$taskNames[0]]) { Unregister-ScheduledTask -TaskPath '\' -TaskName $taskNames[0] -Confirm:$false -ErrorAction SilentlyContinue }
+            if (-not $existingTasks[$taskNames[1]]) { Unregister-ScheduledTask -TaskPath '\' -TaskName $taskNames[1] -Confirm:$false -ErrorAction SilentlyContinue }
             throw
         }
         Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -in $taskNames } | Select-Object TaskName, State
