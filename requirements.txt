@@ -1,4 +1,4 @@
 # Production HTTP parsing and serving; local run.py remains standard-library only.
 waitress==3.0.2
-# Python's zoneinfo needs the IANA database on Windows for IST digest limits.
-tzdata==2026.6; platform_system == "Windows"
+# Supplies IANA time-zone data for Windows zoneinfo; remains a pinned package for OSV auditing.
+tzdata==2026.6
