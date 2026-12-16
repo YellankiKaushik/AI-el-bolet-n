@@ -56,6 +56,8 @@ $env:APP_ENV = 'development'
 $env:PUBLIC_URL = 'http://localhost:8787'
 $env:EMAIL_DELIVERY_ENABLED = 'false'
 $env:ENABLE_LOCAL_GENERATION = 'true'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8:strict'
 $runScript = Join-Path $projectRoot 'run.py'
 $process = Start-Process -FilePath $python -ArgumentList @('-u', "`"$runScript`"") `
     -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru `

@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'task_identity.ps1')
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $taskName = 'SignalDaily-LocalDashboard'
 $backgroundStarter = Join-Path $PSScriptRoot 'start_dashboard_background.ps1'
@@ -96,8 +97,8 @@ switch ($Action) {
             throw "Task '$taskName' already exists; refusing to replace it."
         }
         if ($Action -eq 'Update' -and $existing) {
-            $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-            if ($existing.Principal.UserId -ne $currentUser -or "$($existing.Principal.RunLevel)" -notin @('Limited', '0')) {
+            if (-not (Test-TaskPrincipalIsCurrentUser $existing.Principal.UserId) -or
+                "$($existing.Principal.RunLevel)" -notin @('Limited', '0')) {
                 throw "Task '$taskName' is not a limited-rights task for the current user; refusing to change it."
             }
             $expected = [regex]::Escape($projectRoot)

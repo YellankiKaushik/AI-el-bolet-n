@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'agent_process.ps1')
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $pythonCandidates = @()
 if ($env:SIGNAL_DAILY_PYTHON) { $pythonCandidates += $env:SIGNAL_DAILY_PYTHON }
@@ -59,16 +60,20 @@ if (-not $python) {
 }
 
 $agent = Join-Path $projectRoot 'tools\daily_agent.py'
-Push-Location -LiteralPath $projectRoot
 try {
-    & $python -u $agent --scheduled --edition $Edition *>&1 | Add-Content -LiteralPath $logPath -Encoding UTF8
-    $exitCode = $LASTEXITCODE
-    Add-Content -LiteralPath $logPath -Encoding UTF8 -Value "[$([DateTimeOffset]::Now.ToString('o'))] Agent exited with code $exitCode."
-    exit $exitCode
+    $result = Invoke-AgentProcess -Python $python -WorkingDirectory $projectRoot -Arguments @(
+        '-u', $agent, '--scheduled', '--edition', $Edition
+    )
+    if ($result.Stdout) {
+        Add-Content -LiteralPath $logPath -Encoding UTF8 -Value $result.Stdout.TrimEnd()
+    }
+    if ($result.Stderr) {
+        Add-Content -LiteralPath $logPath -Encoding UTF8 -Value $result.Stderr.TrimEnd()
+    }
+    Add-Content -LiteralPath $logPath -Encoding UTF8 -Value "[$([DateTimeOffset]::Now.ToString('o'))] Agent exited with code $($result.ExitCode)."
+    exit $result.ExitCode
 } catch {
     Add-Content -LiteralPath $logPath -Encoding UTF8 -Value "[$([DateTimeOffset]::Now.ToString('o'))] Launcher error: $($_.Exception.GetType().Name)"
     Notify-LauncherFailure
     exit 1
-} finally {
-    Pop-Location
 }

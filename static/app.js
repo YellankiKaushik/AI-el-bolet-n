@@ -195,6 +195,17 @@
       (issue.agent_summary?.selected_story_evidence||[]).forEach((item,rowIndex)=>{
         const row=rows?.children[rowIndex];
         if(!row) return;
+        const dates=[
+          item.source_type,
+          item.submitted_date ? `Submitted: ${item.submitted_date}` : '',
+          item.feed_announcement_date ? `Feed announcement: ${item.feed_announcement_date}` : '',
+        ].filter(Boolean);
+        if(dates.length){
+          const dateDetails=document.createElement('span');
+          dateDetails.className='muted';
+          dateDetails.textContent=dates.join(' · ');
+          row.append(document.createElement('br'),dateDetails);
+        }
         const metadata=document.createElement('span');
         metadata.className='muted';
         metadata.textContent=`Updated: ${item.updated_date||'not supplied'} · Retrieved: ${item.retrieved_at||'unknown'} · Article page: ${item.source_url_status||'not checked'}`;

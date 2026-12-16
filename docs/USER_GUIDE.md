@@ -24,7 +24,7 @@ The dashboard shows cached **NEWS SOURCES**, all **UNPUBLISHED** editions, **PUB
 
 The private dashboard is `http://localhost:8787/admin`. The sign-in task is intended to start it after you sign in to Windows. Updated launch scripts keep its console hidden and write operational output to the ignored `data/logs` folder. The morning and evening tasks create drafts only; they never approve or publish.
 
-After updating this checkout, run these commands from its folder in PowerShell. The first command performs an isolated live-source/local-model dry run and must pass before the schedule can be installed or updated.
+The registered tasks passed a controlled run on 16 December 2026. Use these commands when installing tasks or when the scheduler reports that code changed since the last successful preflight. The first command uses isolated storage and must pass before the schedule can be installed or updated.
 
 ```powershell
 .\tools\schedule_agent.ps1 -Action Test
@@ -38,9 +38,9 @@ In **AI agent**, choose **Run agent now** for a manual run. Review the latest ex
 
 ### Review, revise, reject and publish
 
-Open a pending card with **Review draft**. Check the factual headline, summary, why-it-matters text, publication/update dates, source and original link. The fetched article excerpt is private review evidence; it is not automatically published. Edit and save any correction before reviewing. Use **Request AI revision** with a short written note when you want wording changed; each saved revision returns to an unapproved draft. Use **Reject this revision** for unwanted content.
+Open **AI agent → Pending review → Review draft**. Check the headline, summary, why-it-matters text and original link for each story. Distinguish a preprint submission from its feed announcement and label early access or nightly builds accurately. The original-page excerpt stays private. Edit the fields and choose **Save as draft**, or enter feedback under **Private instructions for a new local AI revision** and choose **Generate a new unapproved revision**. Use **Reject this revision** for unwanted content.
 
-Only after you are satisfied, submit the exact revision for review and approve it. Then deliberately authorize **Publish to portfolio** from the editor. The worker exports only public edition fields, runs the repository checks, uses the normal pull request and protected preview flow, and verifies the production page and sitemap before reporting success. A failed technical step appears in **Portfolio releases** and can be checked or retried from there. Never treat an approval or a draft as proof that the website is public.
+Choose **Submit for review**, confirm the saved revision, then choose **Approve reviewed edition**. To start the public release, choose **Authorize portfolio publication** and enter **PUBLISH TO PORTFOLIO**. **Publish on this local reader** applies only to the Windows dashboard's local reader. The portfolio worker exports only public edition fields and checks the GitHub pull request, protected preview, production page and sitemap. Follow the job in **Portfolio releases** and use **Check or retry release** after fixing any reported blocker.
 
 ### Subscriptions, notifications and recovery
 

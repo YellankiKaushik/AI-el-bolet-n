@@ -8,6 +8,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'agent_process.ps1')
+. (Join-Path $PSScriptRoot 'task_identity.ps1')
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $pythonCandidates = @()
 if ($env:SIGNAL_DAILY_PYTHON) { $pythonCandidates += $env:SIGNAL_DAILY_PYTHON }
@@ -44,7 +46,8 @@ $testMarker = Join-Path $projectRoot '.tmp\scheduler-manual-test.json'
 $taskNames = @('SignalDaily-Morning', 'SignalDaily-Evening')
 $filesForFingerprint = @(
     'tools/daily_agent.py', 'tools/schedule_agent.ps1', 'db.py', 'feeds.py',
-    'tools/run_scheduled_agent.ps1', 'llm.py', 'config.py', 'validation.py'
+    'tools/run_scheduled_agent.ps1', 'tools/agent_process.ps1', 'tools/task_identity.ps1',
+    'llm.py', 'config.py', 'validation.py'
 )
 
 function Get-AgentFingerprint {
@@ -57,20 +60,18 @@ function Get-AgentFingerprint {
 }
 
 function Invoke-AgentControl([string[]]$Arguments) {
-    & $python $agent @Arguments
-    if ($LASTEXITCODE -ne 0) { throw 'Signal Daily agent control command failed.' }
+    $result = Invoke-AgentProcess -Python $python -WorkingDirectory $projectRoot -Arguments (@($agent) + $Arguments)
+    if ($result.Stdout) { Write-Output $result.Stdout.TrimEnd() }
+    if ($result.Stderr) { Write-Warning $result.Stderr.TrimEnd() }
+    if ($result.ExitCode -ne 0) { throw "Signal Daily agent control command failed (exit $($result.ExitCode))." }
 }
 
 function Get-DefaultTimes {
     $code = "from config import load_env; load_env(); import json,os; print(json.dumps({'morning':os.getenv('AGENT_MORNING_TIME','07:00'),'evening':os.getenv('AGENT_EVENING_TIME','19:00')}))"
-    Push-Location -LiteralPath $projectRoot
-    try {
-        $json = & $python -c $code
-        if ($LASTEXITCODE -ne 0) { throw 'Could not read the configured schedule times.' }
-        return $json | ConvertFrom-Json
-    } finally {
-        Pop-Location
-    }
+    $result = Invoke-AgentProcess -Python $python -WorkingDirectory $projectRoot -Arguments @('-c', $code)
+    if ($result.Stderr) { Write-Warning $result.Stderr.TrimEnd() }
+    if ($result.ExitCode -ne 0) { throw "Could not read the configured schedule times (exit $($result.ExitCode))." }
+    return $result.Stdout | ConvertFrom-Json
 }
 
 if ($Action -in @('Test', 'Install', 'Update')) {
@@ -83,13 +84,16 @@ if ($Action -in @('Test', 'Install', 'Update')) {
 switch ($Action) {
     'Test' {
         New-Item -ItemType Directory -Path (Split-Path -Parent $testMarker) -Force | Out-Null
-        $output = & $python $agent --edition morning --dry-run --min-stories 3 2>&1
-        $exitCode = $LASTEXITCODE
-        $output
-        if ($exitCode -ne 0) { throw 'Manual isolated dry-run failed; recurring tasks were not installed.' }
-        $jsonLine = $output | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1
+        $result = Invoke-AgentProcess -Python $python -WorkingDirectory $projectRoot -Arguments @(
+            '-u', $agent, '--edition', 'morning', '--dry-run', '--min-stories', '3'
+        )
+        if ($result.Stdout) { Write-Output $result.Stdout.TrimEnd() }
+        if ($result.Stderr) { Write-Warning $result.Stderr.TrimEnd() }
+        if ($result.ExitCode -ne 0) {
+            throw "Manual isolated dry-run failed (exit $($result.ExitCode)); recurring tasks were not installed."
+        }
         try {
-            $testResult = $jsonLine | ConvertFrom-Json -ErrorAction Stop
+            $testResult = $result.Stdout | ConvertFrom-Json -ErrorAction Stop
         } catch {
             throw 'Manual isolated dry-run returned no valid result; recurring tasks were not installed.'
         }
@@ -135,8 +139,8 @@ switch ($Action) {
                 throw "Task '$name' already exists; use -Action Update only after verifying this is the Signal Daily task."
             }
             if ($Action -eq 'Update' -and $existing) {
-                $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-                if ($existing.Principal.UserId -ne $currentUser -or "$($existing.Principal.RunLevel)" -notin @('Limited', '0')) {
+                if (-not (Test-TaskPrincipalIsCurrentUser $existing.Principal.UserId) -or
+                    "$($existing.Principal.RunLevel)" -notin @('Limited', '0')) {
                     throw "Task '$name' is not a limited-rights task for the current user; refusing to change it."
                 }
                 $expected = [regex]::Escape($projectRoot)

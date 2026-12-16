@@ -10,6 +10,7 @@ import ipaddress
 import socket
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
+from itertools import zip_longest
 from urllib.parse import urlparse, urlunparse
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import HTTPError
@@ -18,7 +19,7 @@ from urllib.robotparser import RobotFileParser
 # parse_feed applies UTF-8, size and DTD guards before parsing.
 from xml.etree import ElementTree as ET  # nosec B405
 from email.utils import parsedate_to_datetime
-from validation import canonical_url, valid_url
+from validation import canonical_url, is_arxiv_preprint, valid_url
 
 MAX_FEED_BYTES = 1_500_000
 MAX_ARTICLE_BYTES = 512_000
@@ -75,6 +76,7 @@ class ArticleText(HTMLParser):
         self.content_parts = []
         self.published_at = ""
         self.updated_at = ""
+        self.submitted_at = ""
 
     def handle_starttag(self, tag, attrs):
         tag = tag.casefold()
@@ -118,6 +120,15 @@ class ArticleText(HTMLParser):
         value = re.sub(r"\s+", " ", data).strip()
         if not value:
             return
+        if not self.submitted_at:
+            submission = re.match(r"\[Submitted on (\d{1,2} [A-Za-z]{3} \d{4})\b", value)
+            if submission:
+                try:
+                    self.submitted_at = (
+                        datetime.strptime(submission.group(1), "%d %b %Y").date().isoformat()
+                    )
+                except ValueError:
+                    pass
         self.body_parts.append(value)
         if self.content_depth:
             self.content_parts.append(value)
@@ -171,7 +182,7 @@ def normalize_date(value):
         return "invalid"
 
 
-def parse_feed(xml_data, source):
+def parse_feed(xml_data, source, feed_url=""):
     if (
         len(xml_data) > MAX_FEED_BYTES
         or b"<!DOCTYPE" in xml_data.upper()
@@ -197,6 +208,14 @@ def parse_feed(xml_data, source):
             field(el, {"updated", "modified", "updated_at", "lastbuilddate"})
         )
         if title and valid_url(link):
+            announcement_at = ""
+            if (
+                local_name(el.tag) == "item"
+                and is_arxiv_preprint(link)
+                and urlparse(feed_url).hostname == "rss.arxiv.org"
+            ):
+                announcement_at = published_at
+                published_at = ""
             records.append(
                 {
                     "title": title,
@@ -204,6 +223,7 @@ def parse_feed(xml_data, source):
                     "description": desc,
                     "published_at": published_at,
                     "updated_at": updated_at,
+                    "announcement_at": announcement_at,
                     "source": source,
                 }
             )
@@ -279,7 +299,12 @@ def _robots_allowed(url, opener, timeout, cache):
     parsed = urlparse(url)
     host = (parsed.hostname or "").casefold()
     if host in cache:
-        return cache[host]
+        policy = cache[host]
+        return (
+            policy.can_fetch(ARTICLE_USER_AGENT, url)
+            if isinstance(policy, RobotFileParser)
+            else policy
+        )
     robots_url = urlunparse(("https", parsed.netloc, "/robots.txt", "", "", ""))
     try:
         public_endpoint(robots_url)
@@ -294,7 +319,8 @@ def _robots_allowed(url, opener, timeout, cache):
             return False
         parser = RobotFileParser()
         parser.parse(data.decode("utf-8-sig", errors="replace").splitlines())
-        cache[host] = parser.can_fetch(ARTICLE_USER_AGENT, url)
+        cache[host] = parser
+        return parser.can_fetch(ARTICLE_USER_AGENT, url)
     except HTTPError as error:
         # A missing robots file permits retrieval; authorization errors and server failures do not.
         cache[host] = error.code in (404, 410)
@@ -384,22 +410,27 @@ def fetch_article_page(url, opener, timeout=5):
         "excerpt": excerpt,
         "published_at": normalize_date(parser.published_at),
         "updated_at": normalize_date(parser.updated_at),
+        "submitted_at": parser.submitted_at if is_arxiv_preprint(url) else "",
     }
 
 
-def enrich_articles(stories, max_articles=6, deadline_seconds=18):
-    """Retrieve at most one direct original page per curated publisher under strict limits."""
+def enrich_articles(stories, max_articles=6, deadline_seconds=18, max_per_host=1):
+    """Retrieve first-party pages under a shared deadline and per-host request cap."""
     deadline = time.monotonic() + min(24, max(1, int(deadline_seconds)))
+    max_articles = min(6, max(0, int(max_articles)))
+    max_per_host = min(3, max(1, int(max_per_host)))
     robots_cache = {}
-    visited_hosts = set()
+    host_attempts = {}
+    last_request = {}
     enriched = []
     attempts = 0
-    for story in stories[: min(6, max(0, int(max_articles)))]:
+    for story in stories:
         result = {
             **story,
             "article_excerpt": "",
             "article_published_at": "",
             "article_updated_at": "",
+            "submitted_at": "",
             "article_retrieved_at": "",
             "source_url_status": "RSS excerpt only; publisher is not in the first-party fetch allowlist",
         }
@@ -407,10 +438,8 @@ def enrich_articles(stories, max_articles=6, deadline_seconds=18):
         if not story.get("primary_source") or not host:
             enriched.append(result)
             continue
-        if host in visited_hosts:
-            result["source_url_status"] = (
-                "RSS excerpt only; one article request per publisher per run"
-            )
+        if attempts >= max_articles or host_attempts.get(host, 0) >= max_per_host:
+            result["source_url_status"] = "RSS excerpt only; article request budget reached"
             enriched.append(result)
             continue
         if time.monotonic() >= deadline:
@@ -419,7 +448,6 @@ def enrich_articles(stories, max_articles=6, deadline_seconds=18):
             )
             enriched.append(result)
             continue
-        visited_hosts.add(host)
         opener = build_opener(SameHostRedirect(host))
         remaining = max(1, int(deadline - time.monotonic()))
         if not _robots_allowed(story["url"], opener, remaining, robots_cache):
@@ -428,27 +456,46 @@ def enrich_articles(stories, max_articles=6, deadline_seconds=18):
             )
             enriched.append(result)
             continue
-        if attempts and time.monotonic() + 0.15 < deadline:
-            time.sleep(0.15)
+        delay = 3
+        policy = robots_cache[host]
+        if isinstance(policy, RobotFileParser):
+            delay = max(delay, policy.crawl_delay(ARTICLE_USER_AGENT) or 0)
+            rate = policy.request_rate(ARTICLE_USER_AGENT)
+            if rate and rate.requests > 0:
+                delay = max(delay, rate.seconds / rate.requests)
+        wait = max(0, last_request.get(host, 0) + delay - time.monotonic())
+        if deadline - time.monotonic() < wait + 1:
+            result["source_url_status"] = (
+                "RSS excerpt only; article retrieval time budget exhausted"
+            )
+            enriched.append(result)
+            continue
+        if wait:
+            time.sleep(wait)
+        attempts += 1
+        host_attempts[host] = host_attempts.get(host, 0) + 1
+        last_request[host] = time.monotonic()
         try:
             page = fetch_article_page(
                 story["url"], opener, timeout=min(5, max(1, int(deadline - time.monotonic())))
             )
-            attempts += 1
             result["source_url_status"] = page["status"]
             if page["status"] == "fetched":
                 result["article_excerpt"] = page["excerpt"]
                 result["article_published_at"] = page["published_at"]
                 result["article_updated_at"] = page["updated_at"]
+                result["submitted_at"] = page.get("submitted_at", "")
                 result["article_retrieved_at"] = datetime.now(timezone.utc).isoformat(
                     timespec="seconds"
                 )
-                if not result.get("published_at") and page["published_at"] not in ("", "invalid"):
+                if not is_arxiv_preprint(story["url"]) and page["published_at"] not in (
+                    "",
+                    "invalid",
+                ):
                     result["published_at"] = page["published_at"]
-                if not result.get("updated_at") and page["updated_at"] not in ("", "invalid"):
+                if page["updated_at"] not in ("", "invalid"):
                     result["updated_at"] = page["updated_at"]
         except Exception as error:
-            attempts += 1
             result["source_url_status"] = (
                 "RSS excerpt only; article request failed (" + type(error).__name__ + ")"
             )
@@ -458,7 +505,8 @@ def enrich_articles(stories, max_articles=6, deadline_seconds=18):
 
 def relevant_recent(story, max_age_days=None):
     stamps = []
-    for date in (story.get("published_at", ""), story.get("updated_at", "")):
+    dates = [story.get(name, "") for name in ("published_at", "updated_at", "announcement_at")]
+    for date in dates:
         if not date or date == "invalid":
             continue
         try:
@@ -468,7 +516,7 @@ def relevant_recent(story, max_age_days=None):
             stamps.append(stamp.astimezone(timezone.utc))
         except ValueError:
             continue
-    if (story.get("published_at") or story.get("updated_at")) and not stamps:
+    if any(dates) and not stamps:
         return False
     if stamps:
         current = datetime.now(timezone.utc)
@@ -491,7 +539,9 @@ def relevant_recent(story, max_age_days=None):
     )
 
 
-def fetch_all(feed_sources=None, max_sources=10, deadline_seconds=90, max_age_days=None):
+def fetch_all(
+    feed_sources=None, max_sources=10, deadline_seconds=90, max_age_days=None, balanced=False
+):
     results = []
     errors = []
     limit = min(200, max(1, int(os.getenv("RSS_LIMIT", "80"))))
@@ -499,6 +549,7 @@ def fetch_all(feed_sources=None, max_sources=10, deadline_seconds=90, max_age_da
     deadline = time.monotonic() + min(180, max(10, int(deadline_seconds)))
     opener = build_opener(PublicRedirect())
     seen = set()
+    batches = []
     configured = sources() if feed_sources is None else dict(feed_sources)
     source_limit = min(30, max(1, int(max_sources)))
     for name, url in list(configured.items())[:source_limit]:
@@ -513,12 +564,16 @@ def fetch_all(feed_sources=None, max_sources=10, deadline_seconds=90, max_age_da
                 )
                 with opener.open(req, timeout=min(12, max(1, deadline - time.monotonic()))) as resp:
                     data = read_feed_body(resp)
-                for story in parse_feed(data, name):
-                    if (
-                        story["url"] not in seen
-                        and relevant_recent(story, max_age_days=max_age_days)
-                        and len(results) < limit
-                    ):
+                batch = [
+                    story
+                    for story in parse_feed(data, name, url)
+                    if relevant_recent(story, max_age_days=max_age_days)
+                ]
+                if balanced:
+                    batches.append(batch)
+                    break
+                for story in batch:
+                    if story["url"] not in seen and len(results) < limit:
                         results.append(story)
                         seen.add(story["url"])
                 break
@@ -530,6 +585,14 @@ def fetch_all(feed_sources=None, max_sources=10, deadline_seconds=90, max_age_da
                 break
         if len(results) >= limit:
             break
+    if balanced:
+        for row in zip_longest(*batches):
+            for story in row:
+                if story and story["url"] not in seen:
+                    results.append(story)
+                    seen.add(story["url"])
+                    if len(results) >= limit:
+                        return results, errors
     return results, errors
 
 

@@ -27,7 +27,7 @@ load_env()
 import db
 import feeds
 import llm
-from validation import TOPICS, canonical_url, verify_issue
+from validation import TOPICS, canonical_url, is_arxiv_preprint, verify_issue
 
 IST = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
 RUN_LOCK = threading.Lock()
@@ -115,6 +115,9 @@ PRIMARY_FEED_DOMAINS = {
     "google research": "research.google",
     "hugging face": "huggingface.co",
     "arxiv ai": "arxiv.org",
+    "arxiv machine learning": "arxiv.org",
+    "arxiv language technology": "arxiv.org",
+    "arxiv software engineering": "arxiv.org",
     "mcp specification releases": "github.com",
     "mcp server releases": "github.com",
     "openai codex releases": "github.com",
@@ -270,7 +273,7 @@ def _category_matches(story, categories):
     matched = []
     for category in categories:
         for term in CATEGORY_TERMS[category]:
-            if term.casefold().strip() in text:
+            if re.search(r"(?<!\w)" + re.escape(term.casefold().strip()) + r"(?!\w)", text):
                 matched.append(category)
                 break
     return matched
@@ -305,6 +308,16 @@ def _first_party(story):
     return bool(domain and (host == domain or host.endswith("." + domain)))
 
 
+def _publisher(story):
+    url = urlparse(story["url"])
+    host = (url.hostname or "").removeprefix("www.")
+    if is_arxiv_preprint(story["url"]):
+        return "arxiv.org"
+    if host == "github.com":
+        return (host, url.path.removeprefix("/").partition("/")[0].casefold())
+    return host
+
+
 def select_stories(raw_stories, stored_stories, categories, window_hours, maximum):
     stamp = datetime.now(timezone.utc)
     cutoff = stamp - timedelta(hours=window_hours)
@@ -327,9 +340,19 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
             stored = by_url.get(key)
             publication = _parse_date(raw.get("published_at"))
             updated = _parse_date(raw.get("updated_at"))
-            effective_date = max(
-                (value for value in (publication, updated) if value is not None),
-                default=None,
+            announcement = _parse_date(raw.get("announcement_at"))
+            freshness_source, effective_date = max(
+                (
+                    (label, date)
+                    for label, date in (
+                        ("feed announcement", announcement),
+                        ("updated", updated),
+                        ("published", publication),
+                    )
+                    if date is not None
+                ),
+                key=lambda item: item[1],
+                default=("", None),
             )
             if (
                 not stored
@@ -371,13 +394,15 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
                     if publication
                     else "",
                     "updated_at": updated.isoformat(timespec="seconds") if updated else "",
+                    "announcement_at": announcement.isoformat(timespec="seconds")
+                    if announcement
+                    else "",
                     "categories": matched,
                     "retrieved_at": stamp.isoformat(timespec="seconds"),
                     "freshness_minutes": age_minutes,
-                    "freshness_date_source": "updated"
-                    if updated and updated == effective_date
-                    else "published",
+                    "freshness_date_source": freshness_source,
                     "primary_source": _first_party(raw),
+                    "publisher": _publisher(raw),
                 }
             )
         except (KeyError, TypeError, ValueError):
@@ -389,7 +414,27 @@ def select_stories(raw_stories, stored_stories, categories, window_hours, maximu
             -len(item["categories"]),
         )
     )
-    return candidates[:maximum], rejected
+    selected = []
+    publisher_counts = {}
+    covered_categories = set()
+    while candidates and len(selected) < maximum:
+        best = min(
+            range(len(candidates)),
+            key=lambda index: (
+                publisher_counts.get(candidates[index]["publisher"], 0),
+                not candidates[index]["primary_source"],
+                -len(set(candidates[index]["categories"]) - covered_categories)
+                if covered_categories
+                else 0,
+                index,
+            ),
+        )
+        story = candidates.pop(best)
+        publisher = story["publisher"]
+        publisher_counts[publisher] = publisher_counts.get(publisher, 0) + 1
+        covered_categories.update(story["categories"])
+        selected.append(story)
+    return selected, rejected
 
 
 def _evidence(selected):
@@ -399,6 +444,9 @@ def _evidence(selected):
             "source_name": item["source"],
             "source_url": item["url"],
             "publication_date": item.get("published_at", "") or "not supplied by source",
+            "submitted_date": item.get("submitted_at", ""),
+            "feed_announcement_date": item.get("announcement_at", ""),
+            "source_type": "arXiv preprint" if is_arxiv_preprint(item["url"]) else "",
             "updated_date": item.get("updated_at", "")
             or item.get("article_updated_at", "")
             or "not supplied by source",
@@ -573,13 +621,17 @@ def run_agent(
                     180, max(20, int(os.getenv("AGENT_COLLECTION_TIMEOUT", "120")))
                 ),
                 max_age_days=min(30, max(1, (window + 23) // 24 + 1)),
+                balanced=True,
             )
             inserted = db.insert_stories(raw)
             stored = db.get_stories(1000)
             selected, rejected = select_stories(raw, stored, chosen_categories, window, maximum)
             if not collect_only and selected:
                 selected = feeds.enrich_articles(
-                    selected, max_articles=maximum, deadline_seconds=18
+                    selected,
+                    max_articles=maximum,
+                    deadline_seconds=int(os.getenv("AGENT_ARTICLE_TIMEOUT", "18")),
+                    max_per_host=int(os.getenv("AGENT_ARTICLES_PER_HOST", "2")),
                 )
             summary = {
                 "outcome": "collection_only" if collect_only else "collecting",
@@ -791,6 +843,9 @@ def start_background(edition_type="manual"):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="strict")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edition", choices=("manual", "morning", "evening"), default="manual")
     parser.add_argument(
@@ -877,17 +932,20 @@ def main():
             max_stories=args.max_stories,
             min_stories=args.min_stories,
         )
-        print(json.dumps(result, ensure_ascii=False, default=str))
-        if result.get("reason") == "busy":
-            return 1
-        return (
-            0
-            if result.get("status") in ("completed", "skipped") or not result.get("started", True)
-            else 1
-        )
     except Exception as exc:
-        print(json.dumps({"status": "failed", "error": str(exc)[:500]}), file=sys.stderr)
+        print(
+            json.dumps({"status": "failed", "error": str(exc)[:500]}, ensure_ascii=False),
+            file=sys.stderr,
+        )
         return 1
+    print(json.dumps(result, ensure_ascii=False, default=str))
+    if result.get("reason") == "busy":
+        return 1
+    return (
+        0
+        if result.get("status") in ("completed", "skipped") or not result.get("started", True)
+        else 1
+    )
 
 
 if __name__ == "__main__":

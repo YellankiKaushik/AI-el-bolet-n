@@ -453,8 +453,58 @@ class TestFeeds(unittest.TestCase):
         ):
             result = feeds.enrich_articles([story, second_story])
         self.assertEqual(result[0]["source_url_status"], "fetched")
-        self.assertIn("one article request per publisher", result[1]["source_url_status"])
+        self.assertIn("article request budget reached", result[1]["source_url_status"])
         self.assertEqual(opener.open.call_count, 2)
+
+    def test_arxiv_rss_announcement_is_separate_from_original_submission(self):
+        url = "https://arxiv.org/abs/2612.23422"
+        rss = (
+            f"<rss><channel><item><title>AI research</title><link>{url}</link>"
+            "<pubDate>Wed, 16 Dec 2026 00:00:00 -0500</pubDate></item></channel></rss>"
+        ).encode()
+        story = feeds.parse_feed(rss, "arXiv AI", "https://rss.arxiv.org/rss/cs.AI")[0]
+        self.assertEqual(story["announcement_at"], "2026-12-16T00:00:00-05:00")
+        self.assertEqual(story["published_at"], "")
+        page = Response(
+            b'<html><meta name="citation_date" content="2026/12/14">'
+            b'<div class="dateline">[Submitted on 14 Dec 2026]</div>'
+            b"<article>Original abstract.</article></html>"
+        )
+        page.geturl = lambda: url
+        opener = MagicMock()
+        opener.open.return_value = page
+        with patch.object(feeds, "public_endpoint"):
+            article = feeds.fetch_article_page(url, opener)
+        self.assertEqual(article["submitted_at"], "2026-12-14")
+        self.assertEqual(article["published_at"], "")
+
+    def test_article_enrichment_applies_cached_robots_rules_to_each_path(self):
+        base = "https://example.org"
+        stories = [
+            {"url": base + path, "primary_source": True}
+            for path in ("/news/first", "/blocked", "/news/second", "/news/third")
+        ]
+        opener = MagicMock()
+        opener.open.return_value = Response(b"User-agent: *\nDisallow: /blocked\n")
+        page = {
+            "status": "fetched",
+            "excerpt": "Original source",
+            "published_at": "",
+            "updated_at": "",
+        }
+        with (
+            patch.object(feeds, "public_endpoint"),
+            patch.object(feeds, "build_opener", return_value=opener),
+            patch.object(feeds, "fetch_article_page", return_value=page) as fetch,
+            patch.object(feeds.time, "sleep"),
+        ):
+            result = feeds.enrich_articles(stories, max_per_host=2)
+        self.assertEqual(
+            [call.args[0] for call in fetch.call_args_list], [stories[0]["url"], stories[2]["url"]]
+        )
+        self.assertIn("robots policy denied", result[1]["source_url_status"])
+        self.assertIn("article request budget reached", result[3]["source_url_status"])
+        opener.open.assert_called_once()
 
     def test_entity_and_malformed_feed_rejected(self):
         for raw in (b"<!DOCTYPE rss><rss/>", b'<!ENTITY a "b"><rss/>', b"<bad", b"x" * 1_500_001):
@@ -518,6 +568,33 @@ class TestFeeds(unittest.TestCase):
         ):
             result, errors = feeds.fetch_all()
         self.assertEqual(len(result), 2)
+
+    def test_balanced_collection_reserves_space_for_later_feeds(self):
+        def feed(host, count):
+            return Response(
+                (
+                    "<rss><channel>"
+                    + "".join(
+                        f"<item><title>AI model {i}</title><link>https://{host}/{i}</link></item>"
+                        for i in range(count)
+                    )
+                    + "</channel></rss>"
+                ).encode()
+            )
+
+        opener = MagicMock()
+        opener.open.side_effect = [feed("first.example", 8), feed("second.example", 1)]
+        with (
+            patch.dict(os.environ, {"RSS_LIMIT": "2"}),
+            patch.object(feeds, "public_endpoint"),
+            patch.object(feeds, "build_opener", return_value=opener),
+        ):
+            result, errors = feeds.fetch_all(
+                {"First": "https://first.example/feed", "Second": "https://second.example/feed"},
+                balanced=True,
+            )
+        self.assertEqual(errors, [])
+        self.assertEqual([item["source"] for item in result], ["First", "Second"])
 
 
 class TestSecurityAndMail(unittest.TestCase):

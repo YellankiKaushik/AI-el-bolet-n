@@ -1,3 +1,8 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -5,7 +10,106 @@ from pathlib import Path
 from unittest.mock import patch
 
 import db
+import server
 from tools import daily_agent
+
+
+UNICODE_EVIDENCE = "AI‑generated “research” — Δ ≤ ∞ · తెలుగు हिन्दी"
+
+
+class AgentUnicodeTests(unittest.TestCase):
+    def test_direct_cli_writes_utf8_even_with_an_inherited_legacy_encoding(self):
+        script = """
+import sys
+from unittest.mock import patch
+from tools import daily_agent
+
+text = sys.argv[1]
+failed = sys.argv[2] == "fail"
+sys.argv = ["daily_agent.py", "--dry-run"]
+with patch.object(daily_agent, "run_agent", return_value={
+    "status": "completed", "selected_story_evidence": [{"supporting_evidence": text}]
+}, side_effect=RuntimeError(text) if failed else None):
+    raise SystemExit(daily_agent.main())
+"""
+        for mode in ("ok", "fail"):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    [sys.executable, "-c", script, UNICODE_EVIDENCE, mode],
+                    cwd=daily_agent.ROOT,
+                    env={**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252:strict"},
+                    capture_output=True,
+                    timeout=15,
+                )
+                if mode == "ok":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, b"")
+                    parsed = json.loads(result.stdout.decode("utf-8"))
+                    self.assertEqual(
+                        parsed["selected_story_evidence"][0]["supporting_evidence"],
+                        UNICODE_EVIDENCE,
+                    )
+                else:
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertEqual(
+                        json.loads(result.stderr.decode("utf-8")),
+                        {"status": "failed", "error": UNICODE_EVIDENCE},
+                    )
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell.exe"), "Windows PowerShell")
+    def test_windows_powershell_scheduled_runner_preserves_logs_and_exit_code(self):
+        scratch = daily_agent.ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch, prefix="signal daily unicode ") as directory:
+            project = Path(directory)
+            tools = project / "tools"
+            tools.mkdir()
+            (project / ".env").touch()
+            for name in ("agent_process.ps1", "run_scheduled_agent.ps1"):
+                shutil.copyfile(daily_agent.ROOT / "tools" / name, tools / name)
+            (tools / "daily_agent.py").write_text(
+                "import json, os, sys\n"
+                "assert sys.flags.utf8_mode == 1\n"
+                "assert sys.stdout.encoding == sys.stderr.encoding == 'utf-8'\n"
+                f"text = {UNICODE_EVIDENCE!r}\n"
+                "print(json.dumps({'status': 'completed', 'evidence': text}, ensure_ascii=False))\n"
+                "if os.environ['SIGNAL_DAILY_TEST_FAIL'] == '1':\n"
+                "    print(text, file=sys.stderr)\n"
+                "    raise SystemExit(23)\n",
+                encoding="utf-8",
+            )
+            for fail in ("0", "1"):
+                result = subprocess.run(
+                    [
+                        "powershell.exe",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-File",
+                        str(tools / "run_scheduled_agent.ps1"),
+                        "-Edition",
+                        "morning",
+                    ],
+                    env={
+                        **os.environ,
+                        "SIGNAL_DAILY_PYTHON": sys.executable,
+                        "SIGNAL_DAILY_TEST_FAIL": fail,
+                        "PYTHONUTF8": "0",
+                        "PYTHONIOENCODING": "cp1252:strict",
+                    },
+                    capture_output=True,
+                    timeout=20,
+                )
+                self.assertEqual(result.returncode, 23 if fail == "1" else 0, result.stderr)
+            log_lines = (
+                (project / "data" / "logs" / "agent-morning.log")
+                .read_text(encoding="utf-8-sig")
+                .splitlines()
+            )
+            records = [json.loads(line) for line in log_lines if line.startswith("{")]
+            self.assertEqual([record["evidence"] for record in records], [UNICODE_EVIDENCE] * 2)
+            self.assertIn(UNICODE_EVIDENCE, log_lines)
+            self.assertTrue(log_lines[-1].endswith("Agent exited with code 23."))
 
 
 class AgentDatabaseCase(unittest.TestCase):
@@ -24,7 +128,7 @@ class AgentDatabaseCase(unittest.TestCase):
         return [
             {
                 "title": "Synthetic AI model update for developers",
-                "description": "A fictional source excerpt for a test fixture.",
+                "description": f"A fictional source excerpt for a test fixture. {UNICODE_EVIDENCE}",
                 "url": "https://example.org/fixture/ai-model",
                 "source": "Synthetic test feed",
                 "published_at": stamp,
@@ -50,7 +154,7 @@ class AgentDatabaseCase(unittest.TestCase):
         return {
             "title": "Synthetic research briefing",
             "subject": "Synthetic briefing for a test",
-            "intro": "Fictional acceptance content; verify original reporting.",
+            "intro": f"Fictional acceptance content. {UNICODE_EVIDENCE}",
             "closing": "Synthetic fixture only.",
             "topic": topic,
             "items": [
@@ -115,6 +219,9 @@ class AgentDatabaseCase(unittest.TestCase):
         self.assertEqual(run["issue_id"], issue["id"])
         evidence = run["summary"]["selected_story_evidence"]
         self.assertEqual(len(evidence), 3)
+        self.assertTrue(any(UNICODE_EVIDENCE in entry["supporting_evidence"] for entry in evidence))
+        self.assertIn(UNICODE_EVIDENCE, issue["intro"])
+        self.assertIn(UNICODE_EVIDENCE, server.issue_page(issue))
         self.assertTrue(all(entry["retrieved_at"] for entry in evidence))
         self.assertTrue(
             all(
@@ -239,6 +346,51 @@ class AgentDatabaseCase(unittest.TestCase):
         )
         self.assertEqual(chosen, [])
         self.assertEqual(counts["prompt_injection"], 1)
+
+    def test_selection_spreads_publishers_and_categories_with_eligible_fallback(self):
+        now = datetime.now(timezone.utc)
+        stories = [
+            {
+                "source": "arXiv AI",
+                "url": "https://arxiv.org/abs/2612.23422",
+                "title": "Research paper on language model adaptation",
+            },
+            {
+                "source": "arXiv Machine Learning",
+                "url": "https://arxiv.org/abs/2612.23423",
+                "title": "Study of image generation benchmarks",
+            },
+            {
+                "source": "OpenAI News",
+                "url": "https://openai.com/news/research",
+                "title": "Benchmark for interactive reasoning",
+                "published_at": (now - timedelta(hours=1)).isoformat(),
+            },
+            {
+                "source": "NVIDIA Developer Blog",
+                "url": "https://developer.nvidia.com/blog/release",
+                "title": "Developer tools for distributed workloads",
+                "published_at": (now - timedelta(hours=2)).isoformat(),
+            },
+        ]
+        stories = [
+            {"description": "", "announcement_at": now.isoformat(), **story}
+            if story["source"].startswith("arXiv")
+            else {"description": "", **story}
+            for story in stories
+        ]
+        db.insert_stories(stories)
+        chosen, _ = daily_agent.select_stories(
+            stories, db.get_stories(10), ["research", "developer-tools"], 36, 4
+        )
+        self.assertEqual(
+            [story["source"] for story in chosen],
+            ["arXiv AI", "NVIDIA Developer Blog", "OpenAI News", "arXiv Machine Learning"],
+        )
+        self.assertEqual(chosen[0]["freshness_date_source"], "feed announcement")
+        evidence = daily_agent._evidence(chosen)[0]
+        self.assertEqual(evidence["source_type"], "arXiv preprint")
+        self.assertEqual(evidence["publication_date"], "not supplied by source")
 
 
 class AgentMigrationTests(unittest.TestCase):

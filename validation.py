@@ -33,6 +33,13 @@ def canonical_url(value):
     return urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path or "/", urlencode(query), ""))
 
 
+def is_arxiv_preprint(url):
+    parsed = urlsplit(url)
+    return parsed.hostname in {"arxiv.org", "www.arxiv.org", "export.arxiv.org"} and (
+        parsed.path.startswith(("/abs/", "/pdf/", "/html/"))
+    )
+
+
 def text(data, key, limit, required=False):
     value = data.get(key, "")
     if not isinstance(value, str):
