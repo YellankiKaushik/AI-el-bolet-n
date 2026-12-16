@@ -88,9 +88,25 @@ def main():
         identity = json.loads(body)["issue_id"]
         if call(f"/api/admin/issue/{identity}/publish", {})[0] != 400:
             raise RuntimeError("Approval bypass detected")
+
+        def current_version():
+            status, current_body, _ = call("/api/admin/data")
+            if status != 200:
+                raise RuntimeError("Could not read the synthetic edition version")
+            issue = next(
+                (item for item in json.loads(current_body)["issues"] if item["id"] == identity),
+                None,
+            )
+            if not issue:
+                raise RuntimeError("Synthetic edition disappeared during its workflow")
+            return issue["version"]
+
         for action in ("review", "approve", "publish"):
-            if call(f"/api/admin/issue/{identity}/{action}", {})[0] != 200:
-                raise RuntimeError("Synthetic editorial transition failed")
+            status, _, _ = call(
+                f"/api/admin/issue/{identity}/{action}", {"version": current_version()}
+            )
+            if status != 200:
+                raise RuntimeError(f"Synthetic {action} transition failed with HTTP {status}")
     _, body, _ = call("/api/admin/data")
     issues = json.loads(body)["issues"]
     if (

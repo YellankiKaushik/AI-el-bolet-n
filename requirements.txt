@@ -1,2 +1,4 @@
 # Production HTTP parsing and serving; local run.py remains standard-library only.
 waitress==3.0.2
+# Supplies IANA time-zone data for Windows zoneinfo; remains a pinned package for OSV auditing.
+tzdata==2026.6

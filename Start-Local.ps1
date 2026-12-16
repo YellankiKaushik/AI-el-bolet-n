@@ -2,11 +2,30 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+try {
+    $health = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/health' -TimeoutSec 2 -UseBasicParsing
+    if ($health.StatusCode -eq 200) {
+        Write-Host 'Signal Daily is already listening on loopback.'
+        exit 0
+    }
+} catch { }
 
 $candidates = @()
 if ($env:SIGNAL_DAILY_PYTHON) {
     $candidates += @{ Path = $env:SIGNAL_DAILY_PYTHON; Args = @() }
 }
+$projectPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+if (Test-Path -LiteralPath $projectPython) {
+    $candidates += @{ Path = $projectPython; Args = @() }
+}
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $localPython) { $candidates += @{ Path = $localPython; Args = @() } }
+$localPython = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $localPython) { $candidates += @{ Path = $localPython; Args = @() } }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python311\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $candidates += @{ Path = $profilePython; Args = @() } }
+$profilePython = Join-Path $env:USERPROFILE 'AppData\Local\Programs\Python\Python312\python.exe'
+if (Test-Path -LiteralPath $profilePython) { $candidates += @{ Path = $profilePython; Args = @() } }
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 if ($pythonCommand -and $pythonCommand.Source -notlike '*\WindowsApps\*') {
     $candidates += @{ Path = $pythonCommand.Source; Args = @() }
@@ -32,6 +51,7 @@ $overrides = @{
     HOST = '127.0.0.1'; PORT = '8787'; APP_ENV = 'development'
     PUBLIC_URL = 'http://localhost:8787'; EMAIL_DELIVERY_ENABLED = 'false'
     ENABLE_LOCAL_GENERATION = 'true'
+    PYTHONUTF8 = '1'; PYTHONIOENCODING = 'utf-8:strict'
 }
 $previous = @{}
 foreach ($key in $overrides.Keys) {
@@ -48,7 +68,7 @@ try {
     Write-Host 'Signal Daily: http://localhost:8787 | Editor: http://localhost:8787/admin'
     Write-Host 'Loopback only. Email disabled. Leave this terminal open; Ctrl+C stops the server.'
     $prefixArgs = $selected.Args
-    & $selected.Path @prefixArgs -u run.py
+    & $selected.Path @prefixArgs -u (Join-Path $PSScriptRoot 'run.py')
     if ($LASTEXITCODE -ne 0) { throw 'Signal Daily stopped with an error. Check whether it is already running.' }
 } finally {
     Pop-Location

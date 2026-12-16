@@ -34,13 +34,32 @@ The model request bounds context/output/response size and permits one in-flight 
 
 | Variable | Purpose / requiredness | Default / example | Behavior |
 |---|---|---|---|
-| `RSS_FEEDS` | Optional operator-controlled source list | Built-in Hugging Face, MIT Technology Review AI, arXiv AI, The Verge AI | Comma-separated `Label\|https://feed`; at most ten feeds; endpoints must be public HTTPS |
+| `RSS_FEEDS` | Optional operator-controlled source list | Built-in Hugging Face, MIT Technology Review AI, arXiv AI, The Verge AI plus curated first-party agent feeds | Comma-separated `Label\|https://feed`; the agent combines these with its curated feeds and caps checks at `AGENT_MAX_SOURCES`; endpoints must be public HTTPS |
 | `RSS_LIMIT` | Total retained records per collection | `80` | Clamped 1–200; per-feed parser also limits records |
 | `RSS_MAX_AGE_DAYS` | Recency window for dated stories | `14` | Undated records remain undated; invalid/far-future dates excluded; use a positive integer |
 | `RSS_RETRIES` | Additional attempts for transient errors | `1` | Clamped 0–2; collection has an overall time budget |
-| `RSS_KEYWORDS` | Comma-separated whole-word relevance terms | `ai,artificial intelligence,machine learning,llm,model,agent,neural,robot,transformer` | Controls which source titles/descriptions are retained |
+| `RSS_KEYWORDS` | Comma-separated whole-word relevance terms | AI/research/developer terms, official model and tool names, IndiaAI, hackathons and credits | Controls which source titles/descriptions are retained |
 
 Only bounded UTF-8 RSS/Atom XML without DTD/entities is accepted. Configuration is trusted operator input, not a reader-submitted URL proxy. DNS/redirect checks are defense in depth; production egress controls remain advisable.
+
+## Human-review agent
+
+| Variable | Purpose | Default | Limits / behavior |
+|---|---|---|---|
+| `AGENT_MORNING_TIME` / `AGENT_EVENING_TIME` | Windows Task Scheduler local trigger times | `07:00` / `19:00` | Install requires the Windows time zone to be India Standard Time |
+| `AGENT_WINDOW_HOURS` | Agent story freshness window | `36` | Integer 1–168 hours; publication timestamp is required |
+| `AGENT_MIN_STORIES` / `AGENT_MAX_STORIES` | Minimum draft stories / upper limit | `3` / `6` | Minimum must be positive; maximum is capped at six |
+| `AGENT_MAX_SOURCES` | Maximum feeds checked for one run | `30` | Clamped to 1–30; existing and curated feeds are combined |
+| `AGENT_COLLECTION_TIMEOUT` | Collection time budget, seconds | `120` | Clamped to 20–180 seconds |
+| `AGENT_CATEGORIES` | Comma-separated category keys | All keys in `tools/daily_agent.py` | Unknown keys reject the run |
+| `AGENT_EXTRA_FEEDS` | Additional official/public feed URLs | Empty | Comma-separated `Label|https://feed`; public destinations only |
+| `AGENT_WINDOWS_NOTIFICATIONS` | Windows desktop toast | `true` in the documented local setup | Local only; notifications contain no draft content or credentials |
+
+Curated official/public endpoints include OpenAI, Google DeepMind/AI/Research/Developers, Hugging Face, arXiv AI/ML/language technology/software engineering, official Codex/Claude Code/Gemini CLI/MCP/vLLM/Ollama/TensorRT-LLM releases, NVIDIA Developer, AWS Machine Learning, NIST, NCSC UK, and INDIAai's official YouTube Atom feed. The INDIAai portal and Anthropic newsroom did not expose a verified official RSS/Atom endpoint during source verification; the agent does not synthesize a feed for them. Hackathons, free API resources, credits and IndiaAI remain content categories, not claims that a matching current announcement exists.
+
+The agent persists status, run history, notifications, scheduler settings and portfolio publication jobs in schema version 4. Scheduled execution only creates unapproved drafts. Public release requires a separate explicit dashboard authorization; see [Daily Agent Operations](DAILY_AGENT_OPERATIONS.md) for exact commands, release requirements and recovery steps.
+
+| `PORTFOLIO_REPOSITORY` | Existing local KAUSHIK checkout | `../portfolio` | The worker verifies the origin is `YellankiKaushik/KAUSHIK`; a separate worktree uses the current remote `main` without changing the user checkout |
 
 ## Optional SMTP
 

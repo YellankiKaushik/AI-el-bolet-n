@@ -1,6 +1,9 @@
+import gzip
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
+from email.utils import format_datetime
 from pathlib import Path
 from unittest.mock import patch
 import sys
@@ -32,6 +35,57 @@ class TestCore(unittest.TestCase):
         self.assertEqual(two[0]["url"], "https://example.org/study")
         self.assertEqual(db.insert_stories(one + two), 2)
         self.assertEqual(db.insert_stories(one + two), 0)
+
+    def test_fetch_all_decodes_gzip_feed_without_content_encoding_header(self):
+        published = format_datetime(datetime.now(timezone.utc), usegmt=True)
+        xml = (
+            "<rss><channel><item><title>DeepMind AI release</title>"
+            "<link>https://deepmind.google/blog/release</link>"
+            "<description>Google DeepMind AI model release</description>"
+            f"<pubDate>{published}</pubDate></item></channel></rss>"
+        ).encode("utf-8")
+
+        class FakeResponse:
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return None
+
+            def read(self, _limit):
+                return gzip.compress(xml)
+
+        class FakeOpener:
+            def open(self, _request, timeout):
+                self.timeout = timeout
+                return FakeResponse()
+
+        with (
+            patch.object(feeds, "public_endpoint"),
+            patch.object(feeds, "build_opener", return_value=FakeOpener()),
+        ):
+            stories, errors = feeds.fetch_all(
+                {"Google DeepMind": "https://deepmind.google/blog/rss.xml"},
+                max_sources=1,
+                deadline_seconds=10,
+            )
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(stories), 1)
+        self.assertEqual(stories[0]["source"], "Google DeepMind")
+        self.assertEqual(stories[0]["url"], "https://deepmind.google/blog/release")
+
+    def test_gzip_feed_decompression_is_bounded(self):
+        class FakeResponse:
+            headers = {}
+
+            def read(self, _limit):
+                return gzip.compress(b"x" * (feeds.MAX_FEED_BYTES + 1))
+
+        with self.assertRaisesRegex(ValueError, "Decompressed feed exceeds"):
+            feeds.read_feed_body(FakeResponse())
 
     def test_editor_state_machine(self):
         item = {
@@ -114,7 +168,20 @@ class TestCore(unittest.TestCase):
             def read(self, *x):
                 return json.dumps(reply).encode()
 
-        with patch.object(llm, "urlopen", return_value=FakeResponse()):
+        class FakeTags:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *x):
+                return None
+
+            def read(self, *x):
+                return json.dumps({"models": [{"name": llm.OLLAMA_MODEL}]}).encode()
+
+        def fake_ollama(request, timeout):
+            return FakeTags() if request.full_url.endswith("/api/tags") else FakeResponse()
+
+        with patch.object(llm, "urlopen", side_effect=fake_ollama):
             with self.assertRaisesRegex(ValueError, "unknown"):
                 llm.generate(input_stories)
 
