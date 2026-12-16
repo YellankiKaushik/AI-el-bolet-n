@@ -99,17 +99,21 @@ Unsaved edits disable approval/publication. Saving an edition in review/approved
 
 Submitting for review saves the current content first. Incomplete fields/invalid sources block review. Saving, requesting a revision or AI regeneration returns the edition to draft and invalidates approval. Rejection is recorded in history and the rejected unchanged content cannot be resubmitted; edit it and submit the changed revision for a new review. Approval is recorded against the exact displayed version, but the same configured account can perform both review and approval; there are no independent editor roles.
 
-With mail disabled, the final control is **Publish online only** and its confirmation states no messages will be sent. On a loopback-only laptop this publishes to localhost, not the internet. With working, explicitly enabled SMTP it becomes **Publish + notify subscribers** and attempts the first delivery batch immediately. Never approve/publish real news just to test a button—use the isolated demo.
+With mail disabled, the local app's final control is **Publish online only** and its confirmation states no messages will be sent. On a loopback-only laptop this publishes to localhost, not the internet. If you intentionally deploy the self-hosted app with working, explicitly enabled SMTP, its control becomes **Publish + notify subscribers** and attempts the first delivery batch immediately. This SMTP path is separate from the hosted Buttondown audience used by the public portfolio. Never approve/publish real news just to test a button-use the isolated demo.
 
 After publication, check the homepage, **Archive** and **View published edition**. Published content is immutable; there is currently no correction/delete UI, so decide on your correction policy before releasing real content.
 
-## Subscribers and optional email
+## Local and public subscribers
 
-Reader signup uses the email form, then a one-use confirmation link valid for 24 hours. Only active confirmed records are eligible for editions. Unsubscribe GET shows a confirmation page; a POST changes consent. The email's one-click unsubscribe also uses POST.
+There are two separate subscriber systems. The private/local Signal Daily app includes its own signup, SQLite consent records and SMTP delivery controls. The public portfolio signup is hosted by Buttondown and gated by its `VITE_BUTTONDOWN_USERNAME` production setting. Configuring SMTP in the local `.env` does not enable portfolio signup or public Buttondown email.
+
+The current Buttondown pricing page lists the first 100 subscribers as free and API access on all plans; its base pricing describes up to one email per day to the full subscriber list. API-created subscribers default to double opt-in. Check [current pricing](https://buttondown.com/pricing), [API availability](https://buttondown.com/features/api) and [subscriber creation](https://docs.buttondown.com/api-subscribers-create) before setup. This project has no configured Buttondown audience or account, so its current entitlement and end-to-end hosted confirmation/unsubscribe flow remain unverified.
+
+In the local app, reader signup uses the email form, then a one-use confirmation link valid for 24 hours. Only active confirmed records are eligible for editions. Unsubscribe GET shows a confirmation page; a POST changes consent. The email's one-click unsubscribe also uses POST.
 
 The dashboard shows the active subscriber count. **There is no subscriber list, bulk import/export, per-address management or deletion screen.** Consent/delivery behavior is implemented in the backend and tests. Retention, complaint handling and exceptional data maintenance require an operator with a backup; do not casually edit SQLite.
 
-Email is disabled by default and the Windows launcher deliberately keeps it off. **Publishing setup** describes requirements but does not save configuration; edit `.env` privately and restart. `SMTP_HOST`, `MAIL_FROM`, valid TLS settings and any required credentials must be configured, and `EMAIL_DELIVERY_ENABLED=true` explicitly chosen outside the mail-off launcher. This task did not configure or test a real provider.
+Local app email is disabled by default and the Windows launcher deliberately keeps it off. **Publishing setup** describes requirements but does not save configuration; edit `.env` privately and restart. `SMTP_HOST`, `MAIL_FROM`, valid TLS settings and any required credentials must be configured, and `EMAIL_DELIVERY_ENABLED=true` explicitly chosen outside the mail-off launcher. This task did not configure or test a real SMTP provider.
 
 With email enabled, **Send / retry subscriber delivery** handles another bounded batch for a published edition. It is hidden when mail is disabled. Sent/in-flight/uncertain reservations are excluded. A transport disconnect can leave unknown acceptance; reconcile provider logs before changing a held claim. Never blindly retry it. [SMTP setup and operations](PRODUCTION_RUNBOOK.md#smtp-setup-and-consent-rehearsal).
 

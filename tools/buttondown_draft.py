@@ -1,4 +1,4 @@
-"""Optional private Buttondown draft adapter. No subscriber-delivery operation."""
+"""Private Buttondown adapter for an owner-approved, production-verified digest."""
 
 import json
 import hashlib
