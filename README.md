@@ -11,9 +11,9 @@ Turn a busy AI news feed into a briefing you can stand behind. Signal Daily coll
 
 Local drafting, retained source evidence, and a mandatory approval gate keep the editorial decision with you. You can publish a readable website edition without configuring email, or add verified subscriber delivery later. No cloud AI subscription is required.
 
-**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
+**Public reader live: [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/).** The initial, intentionally empty static GitHub Pages site was verified on 21 December 2026. The Python/SQLite editor and Ollama remain private on the owner's laptop. Email subscriptions and broadcasts are disabled pending acceptance. See [zero-cost publication and operations](docs/ZERO_COST_LAUNCH.md). The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
 
-This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is not an independently hosted Signal Daily service; Issue #2 describes the standalone path and the later portfolio handoff.
+This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is retained for compatibility and must not be used for new standalone publications. The independent Pages reader is the public destination; the portfolio navigation change is reviewed separately.
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
@@ -166,7 +166,7 @@ Node is only needed for JavaScript/screenshot checks. The release report records
 |---|---|---|
 | Laptop / localhost | The running application, local model and private SQLite data | Verified working |
 | GitHub repository | Source, documentation, screenshots and CI | Source hosting; no running newsletter service |
-| Public website host | HTTPS reader site, restricted editor, persistent storage and operations | Not deployed; requires separate authorization and acceptance |
+| Public website host | HTTPS reader site, restricted editor, persistent storage and operations | Static public reader live on GitHub Pages; private SQLite editor remains local. Real editions need explicit approval and promotion. |
 | SMTP provider | Confirmation and subscriber messages | Implemented and mocked; real provider/inbox acceptance unverified |
 
 Use the [production runbook](docs/PRODUCTION_RUNBOOK.md) only when intentionally preparing a future host. Do not expose the development server. Keep one application instance, private durable storage, encrypted off-host backups and monitored delivery state.

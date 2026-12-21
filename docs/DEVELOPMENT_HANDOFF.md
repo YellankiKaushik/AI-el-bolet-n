@@ -6,7 +6,15 @@
 | Repository | `YellankiKaushik/AI-el-bolet-n` |
 | Roadmap | [GitHub Issue #2 — Launch Signal Daily as an independent AI newsletter](https://github.com/YellankiKaushik/AI-el-bolet-n/issues/2) |
 
-## Current checkout
+## Current release — 21 December 2026 (IST)
+
+The independent, intentionally empty public reader is deployed and verified at [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/). PR #3 was merged into the daily-agent feature branch, then PR #1 into main using ordinary history-preserving merges. The released main revision is [24abdd9](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/24abdd9aac60704d145f75ff735d80e7cae299f8). Main release and container security checks and manually authorized Pages promotion completed successfully. Local regression: 168 tests. See [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for the verified release evidence, owner-operated publication, rollback, backup, subscription and scheduling instructions. Git metadata in the managed local workspace remains read-only; no reset or ACL change. The latest local tree matched the deployed main tree before this documentation update.
+
+The public website is static. SQLite, the private editor, Ollama and drafts stay on the owner's computer. No real edition has been approved for web publication and subscriber broadcasts remain disabled. The earlier scheduled draft completion was verified from private history; current isolated live probes failed due to name resolution/loopback access restrictions. No 24/7 cloud AI or live email integration is accepted yet. The independent portfolio link is under separate [KAUSHIK PR #8](https://github.com/YellankiKaushik/KAUSHIK/pull/8) review.
+
+The following sections record the historical cleanup baseline and constraints; the current release summary and zero-cost launch guide supersede outdated hosting/deployment status and next-step assumptions while retaining the original evidence.
+
+## Historical cleanup checkout
 
 The verified baseline was commit `d053ed5` on `feat/daily-agent-human-review`, with no tracked or non-ignored untracked changes. The cleanup work is on local branch `chore/repository-cleanup`. The configured `origin` is the Signal Daily repository. The [cleanup inventory](REPOSITORY_CLEANUP_INVENTORY.md) records the file groups reviewed and why historical or private files were retained.
 

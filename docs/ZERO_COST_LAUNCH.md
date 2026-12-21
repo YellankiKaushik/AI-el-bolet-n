@@ -1,12 +1,12 @@
-# Zero-cost Signal Daily launch (not deployed)
+# Zero-cost Signal Daily launch
 
-The owner requires INR 0 in service charges, no paid storage, model APIs, domains, overage, payment method or automatic upgrade. The updated [Issue #2](https://github.com/YellankiKaushik/AI-el-bolet-n/issues/2) supersedes the [historical paid-host experiment](STANDALONE_LAUNCH.md). The Python/SQLite editor and Ollama remain on the owner's laptop. Public hosting is static; the public website does not have an editor, database, API server, or direct model access. The separate portfolio is not changed.
+The owner requires INR 0 in service charges, no paid storage, model APIs, domains, overage, payment method or automatic upgrade. The updated [Issue #2](https://github.com/YellankiKaushik/AI-el-bolet-n/issues/2) supersedes the [historical paid-host experiment](STANDALONE_LAUNCH.md). The Python/SQLite editor and Ollama remain on the owner's laptop. Public hosting is static; the public website does not have an editor, database, API server, or direct model access. The portfolio remains a separate repository; its independent-reader navigation change is under separate review.
 
 ## Free service decision (21 December 2026)
 
 | Service | Verified public documentation | Decision |
 |---|---|---|
-| [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) | Free for public repositories, project hostname without custom domain | Selected. Candidate `https://yellankikaushik.github.io/AI-el-bolet-n/`; not externally verified. |
+| [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) | Free for public repositories, project hostname without custom domain | Selected and verified live: [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/). |
 | [Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) | 1 GB published-site limit, soft 100 GB/month traffic, 10-minute deployment timeout; service may rate-limit | Site build caps output at 100 MB, no paid fallbacks. Noncommercial free reader, not e-commerce or SaaS hosting. |
 | [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) | Standard hosted runners are free for public repositories | Manual release workflow, public repo guard, standard Ubuntu runner and one-day artifact retention. Keep paid runners/storage/overages disabled; owner verifies account and repo settings. |
 | [Buttondown pricing](https://buttondown.com/pricing) | First 100 active subscribers free; published prices assume at most one full-list message per day. Automation, RSS email and several extras are paid | Conditional only: no paid features, no payment method, no auto-upgrade. No verified hard cap or billing behavior for this account; keep signup closed until confirmed. |
@@ -65,7 +65,13 @@ The existing daily agent already implements curated HTTPS RSS, date/freshness an
 
 Fully unattended cloud drafting remains blocked until a no-payment-method account, hard free-only caps, secure private draft store and access controls, and owner approval are verified together. No secrets should enter public logs/artifacts. Fail safely rather than upgrade or expose the local endpoint.
 
-## Local verification and current blockers
+## Release acceptance — 21 December 2026 (IST)
+
+The initial empty reader is live at [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/). PR #3 merged into the daily-agent branch, followed by PR #1 into main. The deployed source is [24abdd9](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/24abdd9aac60704d145f75ff735d80e7cae299f8). Merged-main [release checks](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/50820688369), [container acceptance and scans](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/50820688499) and [manual Pages promotion](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/50821454295) all passed. The release used standard runners on a public repository, default HTTPS hostname, no paid services or purchased domain. Pages source is GitHub Actions and its deployment environment accepts only main. The local final suite passed 168 tests and the deterministic empty artifact contained 12 allowlisted files. Live desktop/mobile homepage/archive, search and reset, signup-disabled state, RSS, sitemap, robots, privacy and missing routes were observed. No private editor, database, environment file or draft was returned at the tested public paths. No approved real edition or email has been published. Fresh local model/feed probes were blocked by managed network restrictions, although an earlier scheduled private draft was present in the local database. Cloud drafting and Buttondown remain blocked pending free-only account and privacy verification. Portfolio navigation is proposed separately in [KAUSHIK PR #8](https://github.com/YellankiKaushik/KAUSHIK/pull/8), not deployed as part of this release.
+
+The local Git metadata remains read-only in this managed session; remote merges were performed through the authorized GitHub integration. Fetch and switch to main in a normal owner terminal only after confirming a clean worktree. Do not reset or delete existing branches. Current hosted service spend for the reader is ₹0 within verified free limits; local electricity and existing internet access are not measured. No paid fallbacks; if limits are reached, pause promotion or continue serving the existing static reader.
+
+## Historical local verification (before initial Pages release)
 
 The managed workspace has read-only Git metadata: `git add` could not create `index.lock`. No commits, branch changes, pushes or deployments were performed. Reopen the repository with authorized Git write access; do not change operating-system ACLs or remove Git locks to bypass this restriction.
 
