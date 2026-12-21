@@ -11,31 +11,32 @@ Turn a busy AI news feed into a briefing you can stand behind. Signal Daily coll
 
 Local drafting, retained source evidence, and a mandatory approval gate keep the editorial decision with you. You can publish a readable website edition without configuring email, or add verified subscriber delivery later. No cloud AI subscription is required.
 
-**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. See [project status](docs/PROJECT_STATUS.md) for tested capabilities and remaining production requirements.
+**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
 
-The [final engineering report](docs/FINAL_ENGINEERING_REPORT.md) records the 20 October 2026 acceptance: 97 automated tests, 75 fresh browser scenarios, actual Linux container/Caddy checks and strict scans of both images passed. Deployment needs a connected host with persistent storage and encrypted off-host backups.
-
-For independent technical review, start with the [master report index](docs/MASTER_REPORT_INDEX.md), [complete project status](docs/COMPLETE_PROJECT_STATUS.md) and [report publication summary](docs/REPORT_PUBLICATION_SUMMARY.md).
+This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is not an independently hosted Signal Daily service; Issue #2 describes the standalone path and the later portfolio handoff.
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
 *Actual application rendering, captured with Playwright. All gallery editions are fictional demo fixtures in a separate database; no real subscribers, private drafts, credentials or tokens appear.*
 
-[Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Manual testing](docs/LOCAL_TESTING_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Architecture](docs/ARCHITECTURE.md)
+[Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) · [Development handoff](docs/DEVELOPMENT_HANDOFF.md) · [Historical evidence](docs/HISTORY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
 ## From sources to an edition
 
 | Capability | What you can do |
 |---|---|
 | RSS / Atom collection | Refresh configured public HTTPS feeds, deduplicate URLs, and select relevant, recent source records. Partial feed failures are reported. |
-| Local Gemma drafting | Use an installed Ollama tag such as `gemma4:e4b`. The client requests structured JSON and retains the selected source links and evidence. |
+| Daily AI agent | Collect fresh news from configured and curated official feeds, record source evidence and failures, and save a draft to the authenticated review queue. Manual, collection-only and isolated dry-run modes are available. |
+| Local Gemma drafting | Use an already installed Ollama tag such as `gemma4:e4b`. The client verifies the local model list, requests structured JSON and retains the selected source links and evidence; it never downloads a model or uses a cloud fallback. |
 | Editorial control | Edit title, email subject, topic, introduction, stories and closing. Preview the saved edition and inspect its history. |
-| Mandatory human approval | Move through **Draft → Review → Approved → Published**. Saving resets approval; unsaved edits block approval/publication. |
-| Edition management | Start blank editions, import complete JSON, request revisions and keep unpublished work private. Published editions are immutable. |
+| Mandatory human approval | Move through **Draft → Review → Approved → Published**. The agent cannot approve. Saving resets approval; a rejected revision must change before it can return to review. |
+| Authorized portfolio publication | Explicitly approve and authorize the exact saved revision from the private dashboard. The worker validates and exports only public content, updates the existing catalog and sitemap, opens/resumes a scoped GitHub PR, waits for checks and a protected Vercel preview, then uses the normal merge and verifies production. It never sends email. |
+| Windows scheduling | Asia/Kolkata morning/evening tasks with isolated preflight, run history, overlap prevention, missed-trigger recovery, and pause/resume/remove controls. Tasks only create drafts. An optional limited-rights sign-in task starts the private dashboard. |
+| Edition management | Start blank editions, import complete JSON, request local-AI revisions and keep unpublished work private. Published editions are immutable. |
 | Reader website | Browse the homepage, read individual published editions, and search the paginated archive by text and topic. |
 | Consented subscriptions | Optional email registration uses a one-use, 24-hour confirmation link. Unsubscribe GET shows a confirmation; POST removes consent. |
 | Optional email distribution | TLS SMTP sends HTML/plain-text editions to active subscribers in bounded batches, with persistent duplicate-send reservations and cautious handling of uncertain sends. Live provider delivery still needs acceptance testing. |
-| Persistence and recovery | SQLite stores sources, editions, consent, delivery state and history. Versioned migrations and a verified backup/restore tool preserve existing data. |
+| Persistence and recovery | SQLite stores sources, editions, consent, delivery state, agent run history, schedule settings, local notifications and recoverable publication jobs. Versioned migrations and a verified backup/restore tool preserve existing data. |
 | Security controls | Protected editor APIs, expiring signed sessions, CSRF checks, input limits, source/output validation, private configuration and production proxy safeguards. These reduce risk; they are not a claim of absolute security. |
 | Automated checks | Unit/integration tests cover state transitions, HTTP access, generation validation, migrations, backup/restore, consent, delivery and safe local startup. External SMTP/model responses are mocked in the suite. |
 
@@ -68,8 +69,13 @@ flowchart LR
     Stories --> Gemma[Local Ollama / Gemma]
     Gemma --> Draft[Private draft]
     Draft --> Review[Human source review]
-    Review --> Approved[Explicit approval]
-    Approved --> Published[Publication]
+    Review --> Approved[Explicit human approval]
+    Approved --> Published[Explicit portfolio authorization]
+    Published --> Export[Allowlisted catalog and sitemap]
+    Export --> PR[GitHub pull request]
+    PR --> Checks[GitHub checks and protected Vercel preview]
+    Checks --> Merge[Normal reviewed merge]
+    Merge --> Vercel[Production deployment verification]
     Published --> Website[Reader website / archive]
     Published --> SMTP[Optional TLS SMTP]
     SMTP --> Readers[Confirmed subscribers]
@@ -188,7 +194,7 @@ Use the [production runbook](docs/PRODUCTION_RUNBOOK.md) only when intentionally
 ├── config.py / instance.py  # Private config and OS process lock
 ├── production.py            # Bounded Waitress transport and proxy checks
 ├── static/                  # Original CSS and browser JavaScript
-├── tools/                   # Setup, demo, collection, JSON, backup and audits
+├── tools/                   # Setup, human-review agent, Windows schedule, demo, backup and audits
 ├── tests/                   # Isolated unit and HTTP regression suites
 ├── docs/                    # User, developer and historical evidence guides
 │   ├── examples/            # Explicitly fictional manual-test fixture
@@ -203,7 +209,7 @@ Private `data/`, `backups/`, `local-drafts/`, `.tmp/` and `.env` appear only aft
 
 | Category | Work |
 |---|---|
-| Completed | Local Gemma workflow, source evidence, review/approval gate, reader archive, mocked consent/delivery, migrations, local backup/restore, safe Windows startup, synthetic demo, guides and actual Linux container/Caddy/image-scan acceptance |
+| Completed | Local Gemma workflow, source evidence, human-review agent pipeline, optional Windows task integration, review/approval gate, reader archive, mocked consent/delivery, migrations, local backup/restore, synthetic demo, guides and actual Linux container/Caddy/image-scan acceptance |
 | Awaiting external acceptance | Persistent hosting, public TLS/ingress, installed operations, sender DNS, inbox acceptance and encrypted off-host disaster recovery |
 | Planned | Background delivery workers, bounce/complaint synchronization, multi-editor roles/MFA/recovery, correction/takedown tools and retention controls |
 
@@ -215,12 +221,11 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), run the checks, and keep changes 
 
 ## Documentation library
 
-- [Getting started](docs/GETTING_STARTED.md), [user guide](docs/USER_GUIDE.md), [manual testing](docs/LOCAL_TESTING_GUIDE.md)
+- [Getting started](docs/GETTING_STARTED.md), [user guide](docs/USER_GUIDE.md), [daily agent operations](docs/DAILY_AGENT_OPERATIONS.md), [manual testing](docs/LOCAL_TESTING_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md), [troubleshooting](docs/TROUBLESHOOTING.md)
-- [Project status](docs/PROJECT_STATUS.md), [production runbook](docs/PRODUCTION_RUNBOOK.md)
-- [Final engineering report](docs/FINAL_ENGINEERING_REPORT.md), [test results](docs/FINAL_TEST_RESULTS.md), [deployment and blockers](docs/FINAL_DEPLOYMENT_REPORT.md)
-- [Documentation release report](docs/GITHUB_DOCUMENTATION_REPORT.md)
-- [Historical evidence index](docs/HISTORY.md)
+- [Development handoff](docs/DEVELOPMENT_HANDOFF.md), [project status](docs/PROJECT_STATUS.md), [production runbook](docs/PRODUCTION_RUNBOOK.md)
+- [Historical evidence index](docs/HISTORY.md) and [master report index](docs/MASTER_REPORT_INDEX.md)
+- [Repository cleanup inventory](docs/REPOSITORY_CLEANUP_INVENTORY.md)
 
 ## License and acknowledgments
 

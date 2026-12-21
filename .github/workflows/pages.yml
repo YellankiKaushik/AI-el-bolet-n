@@ -1,0 +1,66 @@
+name: Promote reviewed Signal Daily reader
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type PUBLISH REVIEWED READER to authorize this reviewed main revision
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: signal-daily-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'YellankiKaushik/AI-el-bolet-n' && github.ref == 'refs/heads/main' && github.event.repository.private == false && inputs.confirmation == 'PUBLISH REVIEWED READER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python -m ruff check . && python -m ruff format --check .
+      - run: python tools/release_audit.py && python tools/check_docs.py
+      - name: Configure existing Pages site (never enable it automatically)
+        id: pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: false
+      - name: Require the reviewed project-site URL
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          test "${BASE_URL%/}" = 'https://yellankikaushik.github.io/AI-el-bolet-n'
+          test "${BASE_PATH%/}" = '/AI-el-bolet-n'
+      - name: Build allowlisted public files
+        run: python tools/build_public.py --output .tmp/pages-release
+      - name: Verify exact artifact boundary
+        run: python tools/build_public.py --output .tmp/pages-release --verify
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .tmp/pages-release
+          retention-days: 1
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy reviewed artifact
+        id: deployment
+        uses: actions/deploy-pages@v4

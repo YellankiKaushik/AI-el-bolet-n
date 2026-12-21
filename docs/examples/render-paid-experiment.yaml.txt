@@ -1,0 +1,34 @@
+# Owner approval required before creating this paid service. No auto-deploys.
+services:
+  - type: web
+    name: signal-daily
+    runtime: docker
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health
+    disk:
+      name: signal-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: STANDALONE_PILOT
+        value: 'true'
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: '8787'
+      - key: DATABASE_PATH
+        value: /data/signal_daily.db
+      - key: ENABLE_LOCAL_GENERATION
+        value: 'false'
+      - key: EMAIL_DELIVERY_ENABLED
+        value: 'false'
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: EDITOR_GATE_SECRET
+        generateValue: true

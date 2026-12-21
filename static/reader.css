@@ -1,0 +1,18 @@
+/* Static reader-specific accessibility and layout; shared Signal Daily theme. */
+[hidden]{display:none!important}
+.reader-page{min-height:60vh;overflow-wrap:anywhere}
+.reader-page p{max-width:68ch;line-height:1.7}
+.reader-page .search-line{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.reader-page .search-line>div{display:grid;gap:8px;flex:1 1 175px;min-width:0}
+.reader-page input,.reader-page select{width:100%;min-width:0;padding:12px;min-height:44px;border:1px solid var(--border);background:var(--light);color:var(--ink)}
+.reader-page label{font-size:14px;font-weight:700;color:var(--ink)}
+.reader-page .subscribe-form{display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:600px;gap:12px;margin:24px 0}
+.reader-page .subscribe-form label{grid-column:1/-1}
+.reader-page a:not(.issue-card):not(.btn),.issue-layout .source-link,.footer a{text-decoration:underline;text-underline-offset:3px}
+.reader-page .issue-card{overflow-wrap:anywhere}
+.reader-page .btn,.hero .btn{display:inline-flex;align-items:center;min-height:44px}
+.hero .btn{margin:0 12px 10px 0}
+.reader-page .subscribe-form button{min-height:44px}
+.skip-link:focus{position:fixed;z-index:100;top:10px;left:10px}
+.issue-aside h2{font:normal 26px var(--serif);margin:0 0 12px}
+@media(max-width:680px){.reader-page .subscribe-form{grid-template-columns:1fr}.reader-page .search-line>div{flex-basis:100%}.topbar nav{gap:9px}.topbar nav .nav-cta{padding:10px 8px}.wordmark{font-size:17px}}

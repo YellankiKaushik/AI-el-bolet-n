@@ -47,12 +47,16 @@ Test migration on that stopped, disposable container's volume (never run this sc
 docker run --rm --network none -v signal_daily_verification:/data --entrypoint python signal-daily:pilot-check -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); c.execute('DROP TABLE rate_limits'); c.execute('PRAGMA user_version=1'); c.commit(); c.close()"
 docker start sd-pilot-verification
 docker exec sd-pilot-verification python tools/pilot_smoke.py --verify-existing
-docker exec sd-pilot-verification python -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); assert c.execute('PRAGMA user_version').fetchone()[0]==2; c.close(); print('migration verified')"
+docker exec sd-pilot-verification python -c "import sqlite3; c=sqlite3.connect('/data/verification.db'); assert c.execute('PRAGMA user_version').fetchone()[0]==4; c.close(); print('migration verified')"
 docker rm -f sd-pilot-verification
 docker volume rm signal_daily_verification
 ```
 
-The smoke tool refuses ordinary production configuration. Save actual build/test output; a Dockerfile review or a successful local Python test is not a successful image test. Review image vulnerability scans and pin both base and Caddy image digests before launch; the supplied tags are not immutable.
+The smoke tool refuses ordinary production configuration. Save actual build/test output; a Dockerfile review or a successful local Python test is not a successful image test. The Caddy build uses a digest-pinned `2.11.9-alpine` base, refreshes Alpine packages, and pins Go 1.27.5 and `x/net` v0.65.0 following the [December Go security release](https://go.dev/doc/devel/release) and [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051). Existing `klauspost/compress` and `go-jose/v4` security overrides remain in place.
+
+The original Caddy 2.11.9 dependency tree contains `github.com/go-jose/go-jose/v3 v3.0.5` via Smallstep CA modules. [CVE-2026-116587](https://github.com/advisories/GHSA-mgcc-cww5-fp2q) has no patched v3 release; v4.1.6 fixes it. The pinned Smallstep certificates v0.31.0 migration candidate incorporates [the upstream JOSE v4 migration](https://github.com/smallstep/certificates/pull/2848), requires `x/net` v0.65.0 and uses `go-jose/v4` v4.1.9. Caddy upstream also uses certificates v0.31.0. This is a candidate dependency update, not proof that the Caddy 2.11.9 binary no longer contains v3. Rebuild, verify the actual dependency tree and container behavior, and require the existing strict HIGH/CRITICAL Trivy scan to pass. No findings are ignored. The current Caddyfile does not enable the internal CA or accept JWK input, but that configuration is not a replacement for remediation.
+
+The zero-cost GitHub Pages reader does not use this proxy or any container. Keep the container acceptance workflow intact and its findings visible until the owner reviews a separate decision on release-gate scope. Do not deploy the legacy proxy with an unresolved security finding.
 
 ## Configure the future host
 

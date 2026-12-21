@@ -37,6 +37,15 @@ CONTENT = {
 RESPONSE = json.dumps({"message": {"content": json.dumps(CONTENT)}}).encode()
 
 
+def local_responses(chat_response=RESPONSE):
+    def respond(request, timeout):
+        if request.full_url.endswith("/api/tags"):
+            return io.BytesIO(json.dumps({"models": [{"name": llm.OLLAMA_MODEL}]}).encode())
+        return io.BytesIO(chat_response)
+
+    return respond
+
+
 @contextmanager
 def http_listener(handler):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -64,7 +73,7 @@ def model_handler(calls):
             calls.append((self.path, None))
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(RESPONSE)
+            self.wfile.write(json.dumps({"models": [{"name": llm.OLLAMA_MODEL}]}).encode())
 
         def log_message(self, *args):
             pass
@@ -87,12 +96,23 @@ class TestLocalAIPrivacy(unittest.TestCase):
     def test_local_model_tag_and_source_provenance_are_preserved(self):
         with (
             patch.object(llm, "OLLAMA_MODEL", "gemma4:e4b"),
-            patch.object(llm, "urlopen", return_value=io.BytesIO(RESPONSE)) as request,
+            patch.object(llm, "urlopen", side_effect=local_responses()) as request,
         ):
             result = llm.generate(STORIES)
         self.assertEqual(json.loads(request.call_args.args[0].data)["model"], "gemma4:e4b")
         self.assertEqual(result["items"][0]["url"], STORIES[0]["url"])
         self.assertEqual(result["items"][0]["source_description"], STORIES[0]["description"])
+
+    def test_missing_model_is_not_downloaded_implicitly(self):
+        with patch.object(
+            llm,
+            "urlopen",
+            return_value=io.BytesIO(json.dumps({"models": []}).encode()),
+        ) as request:
+            with self.assertRaisesRegex(RuntimeError, "will not download"):
+                llm.generate(STORIES)
+        self.assertEqual(request.call_count, 1)
+        self.assertTrue(request.call_args.args[0].full_url.endswith("/api/tags"))
 
     def test_remote_endpoint_is_rejected_before_transport(self):
         with (
@@ -108,6 +128,11 @@ class TestLocalAIPrivacy(unittest.TestCase):
         with http_listener(model_handler(calls)) as target:
 
             class Redirect(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"models": [{"name": llm.OLLAMA_MODEL}]}).encode())
+
                 def do_POST(self):
                     self.rfile.read(int(self.headers["Content-Length"]))
                     self.send_response(302)
@@ -136,9 +161,10 @@ class TestLocalAIPrivacy(unittest.TestCase):
         ):
             llm.generate(STORIES)
         self.assertEqual(proxy_calls, [])
-        self.assertEqual(len(direct_calls), 1)
-        self.assertEqual(direct_calls[0][0], "/api/chat")
-        self.assertIn("Synthetic AI report", direct_calls[0][1]["messages"][1]["content"])
+        self.assertEqual(len(direct_calls), 2)
+        self.assertEqual(direct_calls[0][0], "/api/tags")
+        self.assertEqual(direct_calls[1][0], "/api/chat")
+        self.assertIn("Synthetic AI report", direct_calls[1][1]["messages"][1]["content"])
 
 
 if __name__ == "__main__":

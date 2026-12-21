@@ -134,3 +134,10 @@ Current release-preparation evidence supersedes the initial integration dependen
 - [LIVE_PORTFOLIO_VERIFICATION.md](LIVE_PORTFOLIO_VERIFICATION.md)
 - [FIRST_NEWSLETTER_LAUNCH_GUIDE.md](FIRST_NEWSLETTER_LAUNCH_GUIDE.md)
 - [EMAIL_ACTIVATION_CHECKLIST.md](EMAIL_ACTIVATION_CHECKLIST.md)
+
+## Local workspace organization — 23 October 2026
+
+The two active repositories retain their original paths and branches. REA source and the standalone historical readiness snapshot are preserved under the sibling `reference/` folder; new synthetic experiments belong in the separate sibling `testing/` folder. Existing private `.tmp` workspaces stay in place. This documentation is committed locally only; no remote push, Actions run or deployment is part of cleanup.
+
+- [WORKSPACE_LAYOUT.md](WORKSPACE_LAYOUT.md)
+- [WORKSPACE_CLEANUP_REPORT.md](WORKSPACE_CLEANUP_REPORT.md)

@@ -1,7 +1,8 @@
-FROM python:3.12.15-alpine3.24
+FROM python:3.12.16-alpine3.24
 WORKDIR /app
 COPY requirements.txt /app/
-RUN pip install --no-cache-dir -r requirements.txt \
+RUN apk upgrade --no-cache \
+    && pip install --no-cache-dir -r requirements.txt \
     && addgroup -S -g 10001 signal \
     && adduser -S -D -H -u 10001 -G signal signal \
     && mkdir -p /data && chown signal:signal /data

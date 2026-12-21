@@ -140,7 +140,7 @@ class TestRecovery(DatabaseTest):
         db.init()
         self.assertEqual(db.get_issue(issue_id=identity)["status"], "draft")
         with db.connect() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
 
     def test_newer_schema_is_rejected(self):
         with db.connect() as conn:
@@ -176,8 +176,8 @@ class TestProductionHTTP(DatabaseTest):
         self.cookie = ""
 
     def tearDown(self):
-        self.host.close()
         self.host.task_dispatcher.shutdown()
+        self.host.close()
         self.thread.join(timeout=2)
         self.https.stop()
         self.origin.stop()
@@ -233,8 +233,27 @@ class TestProductionHTTP(DatabaseTest):
         self.assertEqual(issue["status"], "draft")
         self.assertEqual(self.request("/issue/" + issue["slug"])[0], 404)
         self.assertEqual(self.request(f"/api/admin/issue/{identity}/publish", {})[0], 400)
-        for action in ("review", "approve", "publish"):
-            self.assertEqual(self.request(f"/api/admin/issue/{identity}/{action}", {})[0], 200)
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/review",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/approve",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
+        self.assertEqual(
+            self.request(
+                f"/api/admin/issue/{identity}/publish",
+                {"version": db.get_issue(issue_id=identity)["version"]},
+            )[0],
+            200,
+        )
         for path in ("/", "/archive", "/issue/" + issue["slug"], "/sitemap.xml"):
             status, body, _ = self.request(path)
             self.assertEqual(status, 200)
@@ -289,8 +308,8 @@ class TestProductionHTTP(DatabaseTest):
             self.assertEqual(self.request("/", headers={"X-Forwarded-Proto": "https"})[0], 400)
         finally:
             self.base = old_base
-            host.close()
             host.task_dispatcher.shutdown()
+            host.close()
             thread.join(timeout=2)
 
     def test_login_rate_limit_survives_restart_state_and_uses_proxy_client(self):
@@ -308,7 +327,7 @@ class TestProductionHTTP(DatabaseTest):
 
     def test_readiness_checks_database(self):
         self.assertEqual(self.request("/health")[0], 200)
-        with patch.object(db, "connect", side_effect=sqlite3.OperationalError("private path")):
+        with patch.object(sqlite3, "connect", side_effect=sqlite3.OperationalError("private path")):
             status, body, _ = self.request("/health")
         self.assertEqual(status, 503)
         self.assertNotIn(b"private path", body)
@@ -349,8 +368,28 @@ class TestProductionHTTP(DatabaseTest):
             self.assertEqual(smtp.send_message.call_count, 1)
             _, body, _ = self.request("/api/admin/import", synthetic())
             identity = json.loads(body)["issue_id"]
-            for action in ("review", "approve", "publish", "send"):
-                self.assertEqual(self.request(f"/api/admin/issue/{identity}/{action}", {})[0], 200)
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/review",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/approve",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(
+                self.request(
+                    f"/api/admin/issue/{identity}/publish",
+                    {"version": db.get_issue(issue_id=identity)["version"]},
+                )[0],
+                200,
+            )
+            self.assertEqual(self.request(f"/api/admin/issue/{identity}/send", {})[0], 200)
             self.assertEqual(smtp.send_message.call_count, 2)
             with db.connect() as conn:
                 unsubscribe = conn.execute("SELECT unsubscribe_token FROM subscribers").fetchone()[
@@ -368,6 +407,41 @@ class TestProductionHTTP(DatabaseTest):
                 )
             self.assertEqual(self.request(f"/api/admin/issue/{identity}/send", {})[0], 200)
             self.assertEqual(smtp.send_message.call_count, 2)
+
+    def test_pilot_smoke_supplies_exact_version_for_each_transition(self):
+        from tools import pilot_smoke
+        from urllib.parse import urlsplit
+
+        original_urlopen = urlopen
+
+        def route_to_test_server(request, timeout=5):
+            parsed = urlsplit(request.full_url)
+            target = self.base + parsed.path
+            if parsed.query:
+                target += "?" + parsed.query
+            forwarded = Request(
+                target,
+                data=request.data,
+                headers=dict(request.header_items()),
+                method=request.get_method(),
+            )
+            return original_urlopen(forwarded, timeout=timeout)
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "PUBLIC_URL": "https://pilot.example.org",
+                    "EMAIL_DELIVERY_ENABLED": "false",
+                    "DATABASE_PATH": str(db.DB_PATH.parent / "verification.db"),
+                    "HOST": "127.0.0.1",
+                    "ADMIN_PASSWORD": server.ADMIN_PASSWORD,
+                },
+            ),
+            patch.object(pilot_smoke, "urlopen", side_effect=route_to_test_server),
+            patch.object(sys, "argv", ["pilot_smoke.py"]),
+        ):
+            pilot_smoke.main()
 
 
 class TestProductionMail(unittest.TestCase):
