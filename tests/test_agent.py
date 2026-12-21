@@ -256,6 +256,25 @@ class AgentDatabaseCase(unittest.TestCase):
         model.assert_not_called()
         self.assertEqual(db.stats()["drafts"], 0)
 
+    def test_scheduled_collection_does_not_consume_the_draft_slot(self):
+        db.set_agent_setting("scheduler_enabled", "true")
+        configured, fetch, generate = self.patch_services()
+        with configured, fetch, generate as model:
+            collected = daily_agent.run_agent(
+                edition_type="morning", scheduled=True, collect_only=True
+            )
+            repeated = daily_agent.run_agent(
+                edition_type="morning", scheduled=True, collect_only=True
+            )
+            model.assert_not_called()
+            drafted = daily_agent.run_agent(edition_type="morning", scheduled=True, min_stories=3)
+            duplicate = daily_agent.run_agent(edition_type="morning", scheduled=True, min_stories=3)
+        self.assertEqual(collected["status"], "completed")
+        self.assertEqual(repeated["reason"], "already_completed")
+        self.assertEqual(drafted["status"], "completed")
+        self.assertEqual(duplicate["reason"], "already_completed")
+        self.assertEqual(db.stats()["drafts"], 1)
+
     def test_total_feed_failure_is_persisted_and_notified(self):
         with (
             patch(
@@ -411,7 +430,9 @@ class AgentMigrationTests(unittest.TestCase):
             db.init()
             self.assertEqual(db.get_issue(issue_id=issue_id)["status"], "draft")
             with db.connect() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+                self.assertEqual(
+                    conn.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION
+                )
                 self.assertTrue(
                     conn.execute("SELECT 1 FROM sqlite_master WHERE name='agent_runs'").fetchone()
                 )

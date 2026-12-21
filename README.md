@@ -11,17 +11,15 @@ Turn a busy AI news feed into a briefing you can stand behind. Signal Daily coll
 
 Local drafting, retained source evidence, and a mandatory approval gate keep the editorial decision with you. You can publish a readable website edition without configuring email, or add verified subscriber delivery later. No cloud AI subscription is required.
 
-**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. See [project status](docs/PROJECT_STATUS.md) for tested capabilities and remaining production requirements.
+**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
 
-The [final engineering report](docs/FINAL_ENGINEERING_REPORT.md) records the 20 October 2026 acceptance: 97 automated tests, 75 fresh browser scenarios, actual Linux container/Caddy checks and strict scans of both images passed. Deployment needs a connected host with persistent storage and encrypted off-host backups.
-
-For independent technical review, start with the [master report index](docs/MASTER_REPORT_INDEX.md), [complete project status](docs/COMPLETE_PROJECT_STATUS.md) and [report publication summary](docs/REPORT_PUBLICATION_SUMMARY.md).
+This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is not an independently hosted Signal Daily service; Issue #2 describes the standalone path and the later portfolio handoff.
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
 *Actual application rendering, captured with Playwright. All gallery editions are fictional demo fixtures in a separate database; no real subscribers, private drafts, credentials or tokens appear.*
 
-[Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) · [Manual testing](docs/LOCAL_TESTING_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Architecture](docs/ARCHITECTURE.md)
+[Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) · [Development handoff](docs/DEVELOPMENT_HANDOFF.md) · [Historical evidence](docs/HISTORY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
 ## From sources to an edition
 
@@ -225,10 +223,9 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), run the checks, and keep changes 
 
 - [Getting started](docs/GETTING_STARTED.md), [user guide](docs/USER_GUIDE.md), [daily agent operations](docs/DAILY_AGENT_OPERATIONS.md), [manual testing](docs/LOCAL_TESTING_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md), [troubleshooting](docs/TROUBLESHOOTING.md)
-- [Project status](docs/PROJECT_STATUS.md), [production runbook](docs/PRODUCTION_RUNBOOK.md)
-- [Final engineering report](docs/FINAL_ENGINEERING_REPORT.md), [test results](docs/FINAL_TEST_RESULTS.md), [deployment and blockers](docs/FINAL_DEPLOYMENT_REPORT.md)
-- [Documentation release report](docs/GITHUB_DOCUMENTATION_REPORT.md)
-- [Historical evidence index](docs/HISTORY.md)
+- [Development handoff](docs/DEVELOPMENT_HANDOFF.md), [project status](docs/PROJECT_STATUS.md), [production runbook](docs/PRODUCTION_RUNBOOK.md)
+- [Historical evidence index](docs/HISTORY.md) and [master report index](docs/MASTER_REPORT_INDEX.md)
+- [Repository cleanup inventory](docs/REPOSITORY_CLEANUP_INVENTORY.md)
 
 ## License and acknowledgments
 

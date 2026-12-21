@@ -1,6 +1,6 @@
 # Architecture
 
-> Current acceptance context: [complete project status](COMPLETE_PROJECT_STATUS.md) and [master index](MASTER_REPORT_INDEX.md). Later Linux CI verified the actual Docker/Caddy images; public HTTPS hosting and installed operations remain blocked. This guide describes the architecture, not a live deployment.
+> Current checkout handoff and test limits: [development handoff](DEVELOPMENT_HANDOFF.md). The [complete status](COMPLETE_PROJECT_STATUS.md) and [master index](MASTER_REPORT_INDEX.md) retain the October 2026 acceptance record; it is not evidence of a current test run or a live deployment. Public HTTPS hosting and installed operations remain outstanding.
 
 Signal Daily is a small, single-instance Python application with server-rendered pages, plain browser JavaScript and local SQLite. The supported laptop entry point is `run.py` (or `Start-Local.ps1`). Production transport is prepared separately in `production.py`; source hosting on GitHub does not deploy either entry point.
 

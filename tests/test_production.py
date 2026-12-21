@@ -140,7 +140,7 @@ class TestRecovery(DatabaseTest):
         db.init()
         self.assertEqual(db.get_issue(issue_id=identity)["status"], "draft")
         with db.connect() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
 
     def test_newer_schema_is_rejected(self):
         with db.connect() as conn:
@@ -327,7 +327,7 @@ class TestProductionHTTP(DatabaseTest):
 
     def test_readiness_checks_database(self):
         self.assertEqual(self.request("/health")[0], 200)
-        with patch.object(db, "connect", side_effect=sqlite3.OperationalError("private path")):
+        with patch.object(sqlite3, "connect", side_effect=sqlite3.OperationalError("private path")):
             status, body, _ = self.request("/health")
         self.assertEqual(status, 503)
         self.assertNotIn(b"private path", body)

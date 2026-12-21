@@ -50,7 +50,7 @@ if (-not $selected) {
 $overrides = @{
     HOST = '127.0.0.1'; PORT = '8787'; APP_ENV = 'development'
     PUBLIC_URL = 'http://localhost:8787'; EMAIL_DELIVERY_ENABLED = 'false'
-    ENABLE_LOCAL_GENERATION = 'true'
+    ENABLE_LOCAL_GENERATION = 'true'; STATIC_PUBLICATION_MODE = 'true'
     PYTHONUTF8 = '1'; PYTHONIOENCODING = 'utf-8:strict'
 }
 $previous = @{}
