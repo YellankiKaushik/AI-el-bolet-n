@@ -546,9 +546,10 @@ def _issue_topic(selected):
     return max(votes, key=votes.get)
 
 
-def _run_key(edition_type, scheduled):
+def _run_key(edition_type, scheduled, collect_only=False):
     if scheduled:
-        return f"scheduled:{edition_type}:{datetime.now(IST).date().isoformat()}"
+        key = f"scheduled:{edition_type}:{datetime.now(IST).date().isoformat()}"
+        return key + ":collection" if collect_only else key
     return "manual:" + uuid.uuid4().hex
 
 
@@ -600,7 +601,7 @@ def run_agent(
             if scheduled
             else "manual"
         )
-        key = _run_key(edition_type, scheduled)
+        key = _run_key(edition_type, scheduled, collect_only)
         claimed = db.start_agent_run(identity, key, mode, edition_type, scheduled)
         if not claimed["started"]:
             return claimed

@@ -48,7 +48,7 @@
     const s=state.data.stats;
     root.innerHTML=`<div class="studio-top"><p>THE SIGNAL DAILY NEWSROOM <span>✳</span> POWERED BY ${escapeHtml(state.data.model)}</p><button id="logout" class="mini-link">Log out ↗</button></div>
     <div class="stats-grid"><div class="stat"><strong>${s.stories}</strong><span>NEWS SOURCES</span></div><div class="stat"><strong>${s.drafts}</strong><span>UNPUBLISHED</span></div><div class="stat"><strong>${s.published}</strong><span>PUBLISHED</span></div><div class="stat"><strong>${s.subscribers}</strong><span>SUBSCRIBERS</span></div></div>
-    <div class="tabbar" role="tablist">${[['overview','Editions'],['agent','AI agent'],['sources','Source feed'],['import','Import local draft'],['settings','Publishing setup']].map(([v,label])=>`<button role="tab" aria-selected="${state.tab===v}" data-tab="${v}" class="${state.tab===v?'selected':''}">${label}</button>`).join('')}</div>
+    <div class="tabbar" role="tablist">${[['overview','Editions'],['agent','AI agent'],['sources','Source feed'],['import','Import local draft'],['settings','Publishing setup']].filter(([v])=>!state.data.standalone_pilot||v!=='agent').map(([v,label])=>`<button role="tab" aria-selected="${state.tab===v}" data-tab="${v}" class="${state.tab===v?'selected':''}">${label}</button>`).join('')}</div>
     <div class="studio-content">${inner}</div>`;
     $('#logout').addEventListener('click',async()=>{await api('/api/logout',{});state.data=null;login()});
     $$('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab,b)));
@@ -71,6 +71,7 @@
       toast('Asking your local Gemma model to prepare a grounded draft.');
       const x=await api('/api/admin/draft',{});await refresh();state.currentId=x.issue_id;editor();toast('Gemma draft created. Review each claim before approval.');
     }));
+    if(state.data.standalone_pilot) $('#quick-generate').remove();
     $$('[data-open]').forEach(b=>b.addEventListener('click',()=>{state.currentId=Number(b.dataset.open);editor()}));
   }
   async function action(fn){
@@ -99,7 +100,7 @@
      ${!isPublished?'<button type="button" class="btn btn-outline" id="add-story">+ Add another story</button>':''}
      <div class="form-field closing-field"><label>Closing note</label><textarea name="closing" rows="3" ${isPublished?'disabled':''}>${escapeHtml(issue.closing)}</textarea></div>
      ${!isPublished?'<div class="agent-revision-controls"><label for="ai-revision-note">Private instructions for a new local AI revision (optional)</label><textarea id="ai-revision-note" rows="2" maxlength="600" placeholder="For example: shorten the opening and clarify the developer impact."></textarea><button type="button" class="btn btn-outline" id="ai-revise-issue">Generate a new unapproved revision</button></div>':''}
-     <div class="editor-actions">${!isPublished?`<button type="submit" class="btn btn-outline">Save as draft</button>${issue.status==='draft'?'<button type="button" class="btn btn-dark" id="review-issue">Submit for review →</button>':''}${issue.status==='review'?'<button type="button" class="btn btn-dark" id="approve-issue">✓ Approve reviewed edition</button>':''}${['review','approved'].includes(issue.status)?'<button type="button" class="btn btn-accent" id="portfolio-publish-issue">'+(issue.status==='review'?'Approve and publish to my portfolio':'Authorize portfolio publication')+' ↗</button><button type="button" class="btn btn-outline" id="revise-issue">Return to draft</button><button type="button" class="btn btn-outline" id="reject-issue">Reject this revision</button>':''}${issue.status==='approved'?'<button type="button" class="btn btn-outline" id="publish-issue">Publish on this local reader</button>':''}`:
+     <div class="editor-actions">${!isPublished?`<button type="submit" class="btn btn-outline">Save as draft</button>${issue.status==='draft'?'<button type="button" class="btn btn-dark" id="review-issue">Submit for review →</button>':''}${issue.status==='review'?'<button type="button" class="btn btn-dark" id="approve-issue">✓ Approve reviewed edition</button>':''}${['review','approved'].includes(issue.status)?'<button type="button" class="btn btn-accent" id="portfolio-publish-issue">'+(issue.status==='review'?'Approve and publish to my portfolio':'Authorize portfolio publication')+' ↗</button><button type="button" class="btn btn-outline" id="revise-issue">Return to draft</button><button type="button" class="btn btn-outline" id="reject-issue">Reject this revision</button>':''}${issue.status==='approved'?'<button type="button" class="btn btn-outline" id="publish-issue">Publish on Signal Daily</button>':''}`:
      `<a href="/issue/${encodeURIComponent(issue.slug)}" target="_blank" rel="noopener" class="btn btn-outline">View published edition ↗</a>${state.data.mailer?'<button type="button" class="btn btn-dark" id="retry-send">Send / retry subscriber delivery ↗</button>':'<p class="muted">Email is disabled. No subscriber delivery is available.</p>'}`}</div></form>`);
     const publication=state.data.publication_jobs?.find(job=>job.issue_id===issue.id);
     if(publication){
@@ -125,10 +126,25 @@
         action(async()=>{await api(`/api/admin/issue/${issue.id}/authorize-publication`,{version:issue.version,confirmation});toast('Portfolio publication authorized for this exact revision. Checking release gates…');await refresh()})
       });
       const pub=$('#publish-issue');if(pub)pub.addEventListener('click',()=>{
-        if(!confirm(state.data.mailer?'Publish this approved edition to your website and email verified subscribers?':'Publish this approved edition on this server? Email is disabled; no messages will be sent.'))return;
+        if(!confirm(state.data.static_publication_mode?'Mark this approved revision published locally for a reviewed static export? No GitHub deployment or email will occur.':state.data.mailer?'Publish this approved edition to your website and email verified subscribers?':'Publish this approved edition on this server? Email is disabled; no messages will be sent.'))return;
         action(async()=>{const result=await api(`/api/admin/issue/${issue.id}/publish`,{version:issue.version});toast(`Published! Emails sent: ${result.sent}, failed: ${result.failed}. ${result.note}`);await refresh()})
       });
     } else if($('#retry-send')) $('#retry-send').addEventListener('click',()=>action(async()=>{const r=await api(`/api/admin/issue/${issue.id}/send`,{});toast(`Delivery: ${r.sent} sent, ${r.failed} failed, ${r.remaining} remaining.`)}));
+    if(state.data.static_publication_mode){
+      $('#portfolio-publish-issue')?.remove();
+      $('.publication-status')?.remove();
+      if($('#publish-issue')) $('#publish-issue').textContent='Publish locally for static export';
+      if(isPublished){
+        const handoff=document.createElement('p');handoff.className='notice';
+        handoff.textContent=`Published locally only. Export issue ${issue.id}, published revision ${issue.version}, with tools/public_editions.py. Review the export before promotion.`;
+        $('#issue-form').after(handoff);
+      }
+    }
+    if(state.data.standalone_pilot){
+      $('#portfolio-publish-issue')?.remove();
+      $('.agent-revision-controls')?.remove();
+      $('.publication-status')?.remove();
+    }
     // Approval always applies to the saved revision, never to unsaved visible edits.
     const form=$('#issue-form');
     if(isPublished)$$('input,textarea,select',form).forEach(el=>el.disabled=true);
@@ -156,6 +172,7 @@
      <div class="form-field"><label for="source-topic">Newsletter topic</label><input id="source-topic" maxlength="200" placeholder="Latest developments in open-source AI models" value="${escapeHtml(state.topic)}"><p>Searches configured trusted RSS feeds only. Select the final sources below; insufficient sources never create invented news.</p></div>${state.topicIds!==null?`<p role="status">${stories.length} relevant current cached stories found. Review the source dates before selecting.</p>`:''}${stories.length?`<div class="source-toolbar"><span>${stories.length} stories cached</span><button class="btn btn-accent" id="make-selected">Generate selected with Gemma ↗</button></div><div class="source-list">${stories.map(s=>`<label class="source-row"><input type="checkbox" name="story" value="${s.id}"><span class="source-details"><b>${escapeHtml(s.title)}</b><small>${escapeHtml(s.source)} · ${escapeHtml((s.published_at||s.created_at).slice(0,10))}</small><span class="source-description">${escapeHtml(s.description)}</span><a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">Original story ↗</a></span></label>`).join('')}</div>`:
      `<div class="empty-state"><h3>Your source feed is empty.</h3><p>Click refresh to fetch available stories from configured sources.</p></div>`}`);
     $('#fetch-news').addEventListener('click',()=>action(async()=>{state.topic=$('#source-topic').value.trim();const data=await api('/api/admin/ingest',{topic:state.topic});state.topicIds=state.topic?data.matching_ids:null;toast(`${data.added} new stories imported.${data.errors.length?' Some sources failed: '+data.errors.join(' | '):''}`,data.errors.length?'warning':'ok');await refresh()}));
+    if(state.data.standalone_pilot) $('#make-selected')?.remove();
     const selected=$('#make-selected');if(selected)selected.addEventListener('click',()=>action(async()=>{
       const ids=$$('input[name="story"]:checked').map(x=>Number(x.value));
       if(!ids.length||ids.length>8)throw Error('Select between 1 and 8 stories');
@@ -170,14 +187,14 @@
     $('#import-file').addEventListener('change',async e=>{if(e.target.files[0])$('#json-import').value=await e.target.files[0].text()});
     $('#import-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
       let data;try{data=JSON.parse($('#json-import').value)}catch{throw Error('Enter valid JSON')}
-      const x=await api('/api/admin/import',data);await refresh();state.currentId=x.issue_id;editor();toast('Imported. Review and approve before publishing.');
+      const x=await api('/api/admin/import',data);await refresh();state.currentId=x.issue_id;editor();toast(x.created?'Imported. Review and approve before publishing.':'Already imported. Existing edition opened without changes.');
     })});
   }
   async function agentTab(){
     if(state.agentPoll)clearInterval(state.agentPoll);
     try{state.agent=await api('/api/admin/agent')}catch(err){shell(`<p role="alert">${escapeHtml(err.message)}</p>`);return}
     const a=state.agent, last=a.last_execution, active=(last?.status==='running');
-    a.approved=a.approved||[];a.rejected=a.rejected||[];a.publication_jobs=a.publication_jobs||[];
+    a.approved=a.approved||[];a.rejected=a.rejected||[];a.publication_jobs=state.data.static_publication_mode?[]:(a.publication_jobs||[]);
     const notifications=a.notifications.filter(n=>!n.acknowledged_at);
     shell(`<div class="split-heading"><div><div class="eyebrow">LOCAL / HUMAN-APPROVED AUTOMATION</div><h2>Agent operations<span class="pink">.</span></h2><p class="muted">The agent collects and drafts. Only your explicit approval and publication authorization can start a public release.</p></div><button class="btn btn-dark" id="agent-run" ${active?'disabled':''}>Run agent now ↗</button></div>
       <div class="agent-grid"><div class="agent-card"><small>STATUS</small><strong>${active?'Running':a.paused?'Scheduled runs paused':a.scheduler_enabled?'Scheduled':'Manual only'}</strong><p>${a.scheduler_enabled?`Asia/Kolkata · morning ${escapeHtml(a.morning_time)} · evening ${escapeHtml(a.evening_time)}`:'Schedule not installed'}</p></div><div class="agent-card"><small>LAST EXECUTION</small><strong>${last?escapeHtml(last.status.toUpperCase()):'Not run yet'}</strong><p>${last?escapeHtml(last.started_at):'No run history'}</p></div><div class="agent-card"><small>NEXT SCHEDULE</small><strong>${a.next_scheduled_at?escapeHtml(a.next_scheduled_at):'Not scheduled'}</strong><p>${escapeHtml(a.timezone)} · no automatic publication</p></div><div class="agent-card"><small>LOCAL MODEL</small><strong>${escapeHtml(a.ollama_model)}</strong><p>${a.ollama_loopback?'Loopback endpoint':'Model endpoint must be loopback'}</p></div></div>

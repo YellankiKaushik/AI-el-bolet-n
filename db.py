@@ -14,7 +14,7 @@ DB_PATH = Path(
 )
 if not DB_PATH.is_absolute():
     DB_PATH = Path(__file__).resolve().parent / DB_PATH
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 PUBLICATION_JOB_UPDATE_SQL = (
     "UPDATE publication_jobs SET "
     "state=CASE WHEN ? THEN ? ELSE state END, "
@@ -203,6 +203,17 @@ def init():
                 );
                 CREATE INDEX IF NOT EXISTS ix_publication_jobs_state ON publication_jobs(state, updated_at);
                 PRAGMA user_version=4;
+                COMMIT;
+            """)
+        if version < 5:
+            db.executescript("""
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS draft_imports (
+                    fingerprint TEXT PRIMARY KEY,
+                    issue_id INTEGER NOT NULL REFERENCES issues(id),
+                    created_at TEXT NOT NULL
+                );
+                PRAGMA user_version=5;
                 COMMIT;
             """)
         if db.execute("PRAGMA foreign_key_check").fetchone():
@@ -431,6 +442,24 @@ def _insert_issue(conn, data):
     conn.execute("UPDATE issues SET topic=? WHERE id=?", (data["topic"], issue_id))
     event(conn, issue_id, "created")
     return issue_id
+
+
+def import_draft(data):
+    """Idempotent JSON handoff; a retry never overwrites an edited or approved revision."""
+    payload = verify_issue(data, complete=True)
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT issue_id FROM draft_imports WHERE fingerprint=?", (fingerprint,)
+        ).fetchone()
+        if existing:
+            return existing["issue_id"], False
+        identity = _insert_issue(conn, payload)
+        conn.execute("INSERT INTO draft_imports VALUES(?,?,?)", (fingerprint, identity, now()))
+        return identity, True
 
 
 def start_agent_run(run_id, run_key, mode, edition_type, scheduled=False, stale_seconds=1800):

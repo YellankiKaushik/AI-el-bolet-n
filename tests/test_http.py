@@ -1,5 +1,6 @@
 import http.cookiejar
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -44,6 +45,7 @@ class TestHTTP(unittest.TestCase):
                 "agent_runs",
                 "agent_settings",
                 "publication_jobs",
+                "draft_imports",
                 "deliveries",
                 "issue_events",
                 "operations",
@@ -57,6 +59,38 @@ class TestHTTP(unittest.TestCase):
 
     def login(self):
         self.assertEqual(self.call("/api/login", {"password": server.ADMIN_PASSWORD})[0], 200)
+
+    def test_static_publication_mode_blocks_legacy_side_effects(self):
+        payload = json.loads(
+            (
+                Path(__file__).resolve().parents[1] / "docs/examples/synthetic-newsletter.json"
+            ).read_text(encoding="utf-8")
+        )
+        identity = db.create_issue(payload)
+        db.review(identity)
+        db.approve(identity)
+        version = db.get_issue(issue_id=identity)["version"]
+        self.login()
+        prefix = f"/api/admin/issue/{identity}"
+        with (
+            patch.dict(os.environ, {"STATIC_PUBLICATION_MODE": "true"}),
+            patch.object(mailer, "configured", return_value=True),
+            patch.object(server.Handler, "deliver") as deliver,
+        ):
+            self.assertEqual(
+                self.call("/api/subscribe", {"email": "synthetic@example.org"})[0], 503
+            )
+            self.assertEqual(self.call("/confirm/synthetic-token")[0], 503)
+            self.assertEqual(
+                self.call(prefix + "/authorize-publication", {"version": version})[0], 403
+            )
+            self.assertEqual(self.call(prefix + "/send", {})[0], 403)
+            self.assertEqual(self.call(prefix + "/publish", {"version": version - 1})[0], 400)
+            status, body, _ = self.call(prefix + "/publish", {"version": version})
+            self.assertEqual(status, 200)
+            self.assertIn(b"Published locally only", body)
+            deliver.assert_not_called()
+        self.assertEqual(db.get_issue(issue_id=identity)["status"], "published")
 
     @classmethod
     def call(cls, path, data=None):
