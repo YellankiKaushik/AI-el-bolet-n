@@ -2,7 +2,7 @@
 
 Signal Daily works as a local, single-editor newsletter application. **The public newsletter service is not deployed.** GitHub source publication, laptop execution, public website hosting and real email delivery are separate outcomes.
 
-The [final engineering report](FINAL_ENGINEERING_REPORT.md), [test results](FINAL_TEST_RESULTS.md) and [completion checklist](PROJECT_COMPLETION_CHECKLIST.md) are the current verification record, dated 20 October 2026. [Historical reports](HISTORY.md), including the earlier documentation and QA reports, retain their original dates, counts and environment limitations.
+The [final engineering report](FINAL_ENGINEERING_REPORT.md), [test results](FINAL_TEST_RESULTS.md) and [completion checklist](PROJECT_COMPLETION_CHECKLIST.md) are the retained engineering record dated 20 October 2026. They are historical evidence, not a current test result or proof of a live service. For the 21 December 2026 checkout audit and its exact test limits, see the [development handoff](DEVELOPMENT_HANDOFF.md). Other dated reports and evidence remain indexed in [HISTORY.md](HISTORY.md).
 
 ## Implemented and tested
 
