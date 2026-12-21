@@ -137,7 +137,13 @@ def validate_pilot_storage():
     if configured != "/data/signal_daily.db" or db.DB_PATH.resolve() != expected:
         raise ValueError("Standalone pilot database must be /data/signal_daily.db")
     # Refuse startup rather than silently create an ephemeral replacement DB.
-    if not mount.is_mount() or not os.access(mount, os.W_OK):
+    # os.path.ismount supports Windows 3.11 (Path.is_mount does not). If the
+    # platform cannot establish the mount or its writability, fail closed.
+    try:
+        persistent = os.path.ismount(mount) and os.access(mount, os.W_OK)
+    except (NotImplementedError, OSError) as exc:
+        raise ValueError("Cannot verify a writable persistent disk at /data") from exc
+    if not persistent:
         raise ValueError("Attach a writable persistent disk at /data before starting")
 
 

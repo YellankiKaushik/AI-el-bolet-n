@@ -153,10 +153,40 @@ class StandaloneReaderTests(DatabaseTest):
                 production.validate_pilot_storage()
             with (
                 patch.object(db, "DB_PATH", Path("/data/signal_daily.db").resolve()),
-                patch.object(Path, "is_mount", return_value=False),
+                patch.object(os.path, "ismount", return_value=False),
             ):
                 with self.assertRaisesRegex(ValueError, "persistent disk"):
                     production.validate_pilot_storage()
+
+    def test_storage_verification_is_cross_platform_and_fails_closed(self):
+        mount = Path("/data").resolve()
+        with (
+            patch.dict(
+                os.environ,
+                {"RENDER_EXTERNAL_URL": self.origin, "DATABASE_PATH": "/data/signal_daily.db"},
+            ),
+            patch.object(db, "DB_PATH", mount / "signal_daily.db"),
+            patch.object(type(mount), "is_mount", side_effect=NotImplementedError) as legacy,
+            patch.object(os.path, "ismount", return_value=True) as is_mount,
+            patch.object(os, "access", return_value=True) as access,
+        ):
+            production.validate_pilot_storage()
+            legacy.assert_not_called()
+            is_mount.assert_called_once_with(mount)
+            access.assert_called_once_with(mount, os.W_OK)
+            access.return_value = False
+            with self.assertRaisesRegex(ValueError, "persistent disk"):
+                production.validate_pilot_storage()
+            access.return_value = True
+            for error in (NotImplementedError, OSError):
+                with self.subTest(error=error):
+                    is_mount.side_effect = error
+                    with self.assertRaisesRegex(ValueError, "persistent disk"):
+                        production.validate_pilot_storage()
+            is_mount.side_effect = None
+            access.side_effect = OSError
+            with self.assertRaisesRegex(ValueError, "persistent disk"):
+                production.validate_pilot_storage()
 
 
 class ImportRetryTests(DatabaseTest):
