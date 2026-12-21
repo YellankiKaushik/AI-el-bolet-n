@@ -11,9 +11,9 @@ Turn a busy AI news feed into a briefing you can stand behind. Signal Daily coll
 
 Local drafting, retained source evidence, and a mandatory approval gate keep the editorial decision with you. You can publish a readable website edition without configuring email, or add verified subscriber delivery later. No cloud AI subscription is required.
 
-**Working locally. Public newsletter service not deployed. Email disabled by default.** GitHub hosts this source code; it does not run the newsletter server. The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
+**Public reader live: [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/).** The initial, intentionally empty static GitHub Pages site was verified on 21 December 2026. The Python/SQLite editor and Ollama remain private on the owner's laptop. Email subscriptions and broadcasts are disabled pending acceptance. See [zero-cost publication and operations](docs/ZERO_COST_LAUNCH.md). The current checkout, its verification limits and the independent-product roadmap are summarized in the [development handoff](docs/DEVELOPMENT_HANDOFF.md). The October 2026 reports remain available from the [historical evidence index](docs/HISTORY.md); their results describe prior runs, not this checkout or a live service.
 
-This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is not an independently hosted Signal Daily service; Issue #2 describes the standalone path and the later portfolio handoff.
+This source tree still includes a tested, explicitly authorized bridge that publishes editions to the separate KAUSHIK portfolio. That legacy integration is retained for compatibility and must not be used for new standalone publications. The independent Pages reader is the public destination; the portfolio navigation change is reviewed separately.
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
@@ -30,7 +30,7 @@ This source tree still includes a tested, explicitly authorized bridge that publ
 | Local Gemma drafting | Use an already installed Ollama tag such as `gemma4:e4b`. The client verifies the local model list, requests structured JSON and retains the selected source links and evidence; it never downloads a model or uses a cloud fallback. |
 | Editorial control | Edit title, email subject, topic, introduction, stories and closing. Preview the saved edition and inspect its history. |
 | Mandatory human approval | Move through **Draft → Review → Approved → Published**. The agent cannot approve. Saving resets approval; a rejected revision must change before it can return to review. |
-| Authorized portfolio publication | Explicitly approve and authorize the exact saved revision from the private dashboard. The worker validates and exports only public content, updates the existing catalog and sitemap, opens/resumes a scoped GitHub PR, waits for checks and a protected Vercel preview, then uses the normal merge and verifies production. It never sends email. |
+| Independent public publication | Approve and publish the exact revision locally, export only the allowlisted public record, review the publication PR and manually promote reviewed main to GitHub Pages. The legacy portfolio worker is retained but not used for new editions. |
 | Windows scheduling | Asia/Kolkata morning/evening tasks with isolated preflight, run history, overlap prevention, missed-trigger recovery, and pause/resume/remove controls. Tasks only create drafts. An optional limited-rights sign-in task starts the private dashboard. |
 | Edition management | Start blank editions, import complete JSON, request local-AI revisions and keep unpublished work private. Published editions are immutable. |
 | Reader website | Browse the homepage, read individual published editions, and search the paginated archive by text and topic. |
@@ -70,18 +70,16 @@ flowchart LR
     Gemma --> Draft[Private draft]
     Draft --> Review[Human source review]
     Review --> Approved[Explicit human approval]
-    Approved --> Published[Explicit portfolio authorization]
-    Published --> Export[Allowlisted catalog and sitemap]
-    Export --> PR[GitHub pull request]
-    PR --> Checks[GitHub checks and protected Vercel preview]
+    Approved --> Published[Explicit local publication]
+    Published --> Export[Exact-revision public JSON export]
+    Export --> PR[Reviewed publication pull request]
+    PR --> Checks[GitHub release and artifact checks]
     Checks --> Merge[Normal reviewed merge]
-    Merge --> Vercel[Production deployment verification]
-    Published --> Website[Reader website / archive]
-    Published --> SMTP[Optional TLS SMTP]
-    SMTP --> Readers[Confirmed subscribers]
+    Merge --> Pages[Manual GitHub Pages promotion]
+    Pages --> Website[Public reader / archive / RSS]
 ```
 
-Everything can run on your laptop. If you later host the website, keep Ollama private on the laptop: generate JSON locally and import it through the hosted authenticated editor. Do not expose port 11434 or create an internet tunnel to Ollama. [Technical boundaries and hosted architecture](docs/ARCHITECTURE.md).
+The editor and Ollama run on your laptop; only the reviewed public export reaches the independent static reader. The legacy portfolio worker and optional SMTP path remain separate and inactive. Do not expose port 11434 or create an internet tunnel to Ollama. [Technical boundaries and hosted architecture](docs/ARCHITECTURE.md).
 
 ## Technology stack
 
@@ -166,7 +164,7 @@ Node is only needed for JavaScript/screenshot checks. The release report records
 |---|---|---|
 | Laptop / localhost | The running application, local model and private SQLite data | Verified working |
 | GitHub repository | Source, documentation, screenshots and CI | Source hosting; no running newsletter service |
-| Public website host | HTTPS reader site, restricted editor, persistent storage and operations | Not deployed; requires separate authorization and acceptance |
+| Public website host | HTTPS static reader and archive | Static public reader live on GitHub Pages; private SQLite editor remains local. Real editions need explicit approval and promotion. |
 | SMTP provider | Confirmation and subscriber messages | Implemented and mocked; real provider/inbox acceptance unverified |
 
 Use the [production runbook](docs/PRODUCTION_RUNBOOK.md) only when intentionally preparing a future host. Do not expose the development server. Keep one application instance, private durable storage, encrypted off-host backups and monitored delivery state.
@@ -210,7 +208,7 @@ Private `data/`, `backups/`, `local-drafts/`, `.tmp/` and `.env` appear only aft
 | Category | Work |
 |---|---|
 | Completed | Local Gemma workflow, source evidence, human-review agent pipeline, optional Windows task integration, review/approval gate, reader archive, mocked consent/delivery, migrations, local backup/restore, synthetic demo, guides and actual Linux container/Caddy/image-scan acceptance |
-| Awaiting external acceptance | Persistent hosting, public TLS/ingress, installed operations, sender DNS, inbox acceptance and encrypted off-host disaster recovery |
+| Awaiting external acceptance | First approved real edition, Buttondown account and inbox acceptance, verified scheduler configuration and encrypted off-device recovery; the optional legacy Python host is not the public reader |
 | Planned | Background delivery workers, bounce/complaint synchronization, multi-editor roles/MFA/recovery, correction/takedown tools and retention controls |
 
 [Detailed project status](docs/PROJECT_STATUS.md) distinguishes implementation from external verification. These are directions, not promised release dates.

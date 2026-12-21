@@ -1,8 +1,12 @@
 # Project status
 
-Signal Daily works as a local, single-editor newsletter application. **The public newsletter service is not deployed.** GitHub source publication, laptop execution, public website hosting and real email delivery are separate outcomes.
+## Current release — 21 December 2026 (IST)
 
-The [final engineering report](FINAL_ENGINEERING_REPORT.md), [test results](FINAL_TEST_RESULTS.md) and [completion checklist](PROJECT_COMPLETION_CHECKLIST.md) are the retained engineering record dated 20 October 2026. They are historical evidence, not a current test result or proof of a live service. For the 21 December 2026 checkout audit and its exact test limits, see the [development handoff](DEVELOPMENT_HANDOFF.md). Other dated reports and evidence remain indexed in [HISTORY.md](HISTORY.md).
+The independent static reader is live at [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/), initially empty by design. The Python/SQLite editor and local Ollama remain private. No real edition or email has been published. See the [development handoff](DEVELOPMENT_HANDOFF.md) and [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for exact CI, deployment and acceptance evidence, and the current publication procedure. Subscription activation, off-device encrypted backup and fully unattended cloud drafting remain unverified. Portfolio integration is reviewed separately.
+
+## Historical engineering baseline — October 2026
+
+The following sections record the legacy Python-host engineering baseline, not current standalone-reader blockers. The [final engineering report](FINAL_ENGINEERING_REPORT.md), [test results](FINAL_TEST_RESULTS.md) and [completion checklist](PROJECT_COMPLETION_CHECKLIST.md) retain the 20 October 2026 evidence; see [HISTORY.md](HISTORY.md). The current release summary above supersedes the historical public-host, test-count and scheduling assumptions below. Do not use legacy hosting instructions to deploy the static reader.
 
 ## Implemented and tested
 
@@ -46,7 +50,7 @@ Docker/Podman and WSL were unavailable locally. The authorized GitHub Linux runn
 
 Connect an existing suitable host and backup allocation, then execute the staging and external HTTPS/recovery acceptance in the [deployment report](FINAL_DEPLOYMENT_REPORT.md). Local application acceptance has already been automated and executed; no owner manual application QA is required. Correction/retention and mail-operation controls remain necessary before inviting public subscribers. Roadmap items are not completed functionality.
 
-## Public pilot blockers
+## Historical Python-host pilot blockers (not Pages prerequisites)
 
 1. An accessible existing host with durable private storage and approved origin/editor-access policy. Deployment to a suitable existing target is authorized; new charges require separate approval.
 2. Actual staging and public HTTPS/ingress/restart acceptance on that host.
