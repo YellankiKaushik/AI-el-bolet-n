@@ -302,13 +302,23 @@ function bootComets() {
         }
         animation.setEnabled(true);
     };
-    button.addEventListener("click", () => {
-        paused = !paused;
+    button.addEventListener("click", async () => {
+        const toggle = () => {
+            try { paused = localStorage.getItem(key) === "true"; }
+            catch { /* tab-local fallback */ }
+            paused = !paused;
+            try { localStorage.setItem(key, String(paused)); }
+            catch { /* tab-local fallback */ }
+            sync();
+        };
+        // Use the same lock name in every tab and read the current shared value.
         try {
-            localStorage.setItem(key, String(paused));
-        }
-        catch { /* tab-local fallback */ }
-        sync();
+            if (navigator.locks) {
+                await navigator.locks.request(key, toggle);
+                return;
+            }
+        } catch { /* locking unavailable */ }
+        toggle();
     });
     reduced.addEventListener("change", sync);
     window.addEventListener("storage", event => {

@@ -79,7 +79,39 @@ async function main() {
   }
   title='Demo: Acceptance 9999999999999';
   await check('B01','Homepage','Navigate to empty demo homepage','HTTP 200, demo banner, branding and empty edition state',async()=>{const response=await page.goto(base);assert.equal(response.status(),200);await page.getByText('DEMO WORKSPACE',{exact:false}).waitFor();await page.getByText('The first edition is on its way.',{exact:true}).waitFor();assert.ok(await page.locator('.brand').isVisible());await shot('empty-home-desktop.png');});
-  await check('B02','Navigation and assets','Follow Archive, Home and Subscribe navigation','Links navigate; CSS/JS succeed; no broken images',async()=>{await page.locator('.reader-links').getByRole('link',{name:'Archive',exact:true}).click();assert.match(page.url(),/\/archive$/);await page.getByText('No editions match.',{exact:false}).waitFor();await page.locator('.reader-links').getByRole('link',{name:'Home',exact:true}).click();await page.locator('.reader-links').getByRole('link',{name:'Subscribe',exact:true}).click();assert.match(page.url(),/#subscribe$/);for(const asset of ['/static/app.js','/static/style.css'])assert.equal((await context.request.get(base+asset)).status(),200);assert.equal(await page.locator('img').evaluateAll(images=>images.filter(i=>!i.complete||!i.naturalWidth).length),0);});
+  await check('B02','Navigation and assets','Follow Archive, Home and Subscribe navigation','Links navigate; active reader CSS/JS/fonts succeed; no broken images',async()=>{
+    await page.locator('.reader-links').getByRole('link',{name:'Archive',exact:true}).click();
+    assert.match(page.url(),/\/archive$/);await page.getByText('No editions match.',{exact:false}).waitFor();
+    await page.locator('.reader-links').getByRole('link',{name:'Home',exact:true}).click();
+    await page.locator('.reader-links').getByRole('link',{name:'Subscribe',exact:true}).click();
+    assert.match(page.url(),/#subscribe$/);
+    const assets=await page.locator('link[rel="stylesheet"],link[rel="preload"][as="font"],script[src]').evaluateAll(nodes=>nodes.map(n=>n.src||n.href));
+    for(const asset of ['design.css','reader.css','theme.js','subscribe.js','comet.js'])assert.ok(assets.includes(base+'/static/'+asset),'Missing active asset: '+asset);
+    for(const asset of new Set([...assets,...['geist-latin-variable.woff2','manrope-latin-variable.woff2','playfair-display-latin-700-normal.woff2'].map(name=>base+'/static/fonts/'+name)])){
+      assert.equal(new URL(asset).origin,base);
+      assert.equal((await context.request.get(asset)).status(),200,asset);
+    }
+    assert.equal(await page.locator('img').evaluateAll(images=>images.filter(i=>!i.complete||!i.naturalWidth).length),0);
+  });
+  await check('B02a','Cross-tab preferences','Toggle theme and comets in two tabs with delayed storage events','Both toggles persist, even with stale in-memory preferences',async()=>{
+    const tabs=await browser.newContext({reducedMotion:'no-preference'});
+    try {
+      await tabs.addInitScript(()=>window.addEventListener('storage',event=>event.stopImmediatePropagation(),true));
+      const first=await tabs.newPage(),second=await tabs.newPage();
+      await Promise.all([first.goto(base),second.goto(base)]);
+      for(const tab of [first,second])await tab.locator('#comet-control').waitFor({state:'visible'});
+      for(const [selector,key,initial] of [['.theme-trigger','kaushik:appearance','light'],['#comet-control','kaushik:comet-paused:v1','false']]){
+        await Promise.all([first,second].map(tab=>tab.evaluate(async({selector,key})=>{
+          document.querySelector(selector).click();
+          await navigator.locks.request(key,()=>{});
+        },{selector,key})));
+        assert.equal(await first.evaluate(key=>localStorage.getItem(key),key),initial);
+      }
+      await second.reload();
+      assert.equal(await second.locator('html').getAttribute('data-theme'),'light');
+      await second.getByRole('button',{name:'Pause comet animation'}).waitFor();
+    } finally {await tabs.close();}
+  });
   await check('B03','Subscription validation','Submit invalid email then a reserved example.org email','Native invalid email blocked; mail-off error displayed',async()=>{const form=page.locator('[data-subscribe-form]').first();await form.locator('input').fill('invalid');await form.locator('button').click();assert.equal(await form.locator('input').evaluate(e=>e.validity.valid),false);await form.locator('input').fill('qa-fictional@example.org');await form.locator('button').click();await form.locator('.form-message').filter({hasText:'Subscriptions are not available yet'}).waitFor();});
   await check('B04','Login failure','Open Editor login and submit incorrect password','Clear rejection and password input remains masked',async()=>{await page.getByRole('link',{name:'Editor login',exact:true}).click();await page.getByLabel('Editor password').fill('fictional-wrong-password');assert.equal(await page.getByLabel('Editor password').getAttribute('type'),'password');await click('Unlock workbench ↗');await toast('Incorrect editor password');});
   await check('B05','Login success','Enter isolated workspace password and unlock','Authenticated dashboard is visible',login);

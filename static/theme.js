@@ -22,9 +22,23 @@
   apply(read());
   document.addEventListener('DOMContentLoaded', () => {
     apply(appearance);
-    document.querySelector('.theme-trigger')?.addEventListener('click', () => {
-      apply(appearance === 'dark' ? 'light' : 'dark');
-      try { localStorage.setItem(key, appearance); } catch { /* tab-local fallback */ }
+    document.querySelector('.theme-trigger')?.addEventListener('click', async () => {
+      const toggle = () => {
+        let current = appearance;
+        try { current = localStorage.getItem(key) === 'dark' ? 'dark' : 'light'; }
+        catch { /* tab-local fallback */ }
+        apply(current === 'dark' ? 'light' : 'dark');
+        try { localStorage.setItem(key, appearance); } catch { /* tab-local fallback */ }
+      };
+      // Serialize same-origin tabs when Web Locks are supported (HTTPS/loopback).
+      // On older browsers, re-read storage instead of relying on stale storage events.
+      try {
+        if (navigator.locks) {
+          await navigator.locks.request(key, toggle);
+          return;
+        }
+      } catch { /* locking unavailable */ }
+      toggle();
     });
     const menu = document.querySelector('.nav-menu');
     if (!menu) return;

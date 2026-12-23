@@ -61,12 +61,12 @@ const types = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'te
       }
       const theme = page.getByRole('switch',{name:'Dark mode'});
       await theme.click();
-      assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
       await layout('home-dark');
       await navigate('Archive');
       assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
       await layout('archive-dark');
-      await theme.click(); await layout('archive');
+      await theme.click(); await page.waitForFunction(() => document.documentElement.dataset.theme === 'light'); await layout('archive');
       assert.equal(await page.locator('[data-edition]:visible').count(),3);
       await page.getByLabel('Search editions').fill('Synthetic research');
       assert.equal(await page.locator('[data-edition]:visible').count(),1);
@@ -78,7 +78,8 @@ const types = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'te
       assert.equal(await page.evaluate(() => document.activeElement.id),'archive-query');
       await page.locator('[data-edition]').first().click(); await layout('issue');
       assert.ok(await page.getByRole('link',{name:'Explore the original source',exact:false}).count());
-      await theme.click(); await layout('issue-dark'); await theme.click();
+      await theme.click(); await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark'); await layout('issue-dark');
+      await theme.click(); await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
       await navigate('Subscribe'); await layout('subscribe');
       const email = page.getByLabel('Email address');
       await email.fill('not-an-email'); assert.equal(await email.evaluate(el => el.checkValidity()),false);
@@ -96,7 +97,7 @@ const types = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'te
         await page.getByRole('button',{name:'Pause comet animation'}).waitFor();
         await page.locator('.golden-comet-background[data-running]').waitFor({state:'visible'});
         await page.getByRole('button',{name:'Pause comet animation'}).click();
-        assert.equal(await page.locator('.golden-comet-background').getAttribute('data-running'), null);
+        await page.locator('.golden-comet-background[data-running]').waitFor({state:'detached'});
         await page.getByRole('button',{name:'Play comet animation'}).click();
         await page.locator('.golden-comet-background[data-running]').waitFor({state:'visible'});
       }

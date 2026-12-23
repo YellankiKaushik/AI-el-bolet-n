@@ -43,6 +43,7 @@ const credentials = JSON.parse(fs.readFileSync(path.join(directory, 'credentials
       await page.locator('#archive-grid .issue-card').click();
       await capture('issue');
       await page.getByRole('switch',{name:'Dark mode'}).click();
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
       await capture('issue-dark');
       await page.goto(base + '/admin');
       await page.getByText('DEMO WORKSPACE', {exact:false}).waitFor();
@@ -52,6 +53,7 @@ const credentials = JSON.parse(fs.readFileSync(path.join(directory, 'credentials
       await page.getByRole('tab',{name:'Editions',exact:true}).waitFor();
       await capture('editor-dark');
       await page.getByRole('switch',{name:'Dark mode'}).click();
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
       await capture('editor');
       await page.getByRole('button',{name:/Demo: Your next briefing starts here/}).click();
       await page.locator('#issue-form').waitFor();
