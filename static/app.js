@@ -17,16 +17,6 @@
     if(!response.ok)throw Error(data.error||`Request failed (${response.status})`);
     return data;
   }
-  async function subscription(form){
-    const btn=$('button',form), feedback=$('.form-message',form), email=$('input[name="email"]',form).value.trim();
-    btn.disabled=true; feedback.textContent='Requesting confirmation…';
-    try {const result=await api('/api/subscribe',{email});feedback.textContent=result.message;form.reset()}
-    catch(err){feedback.textContent=err.message}
-    finally {btn.disabled=false}
-  }
-  $$('[data-subscribe-form]').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();subscription(form)}));
-  const search=$('#archive-search');
-  if(search)search.addEventListener('input',()=>$$('.issue-card',$('#archive-grid')).forEach(c=>c.style.display=c.textContent.toLowerCase().includes(search.value.toLowerCase())?'':'none'));
   if(!root)return;
 
   function login(){
@@ -65,14 +55,14 @@
     ${issues.length?`<div class="issues-table">${issues.map(i=>`<button class="edition-row" data-open="${i.id}"><span class="status-tag status-${i.status}">${i.status.toUpperCase()}</span><span class="edition-title">${escapeHtml(i.title)}<small>${escapeHtml((i.updated_at||'').slice(0,10))} · ${i.items.length} stories</small></span><span class="row-arrow">↗</span></button>`).join('')}</div>`:
      `<div class="empty-state"><span class="empty-symbol">✳</span><h3>No editions yet.</h3><p>Collect sources and generate your first local-AI draft, or start manually.</p></div>`}`);
     $('#blank-draft').addEventListener('click',async()=>{
-      await action(async()=>{const x=await api('/api/admin/manual',{title:'Untitled AI briefing',subject:'Untitled AI briefing',intro:'',closing:'',items:[]});await refresh();state.currentId=x.issue_id;editor()})
+      await action(async()=>{const x=await api('/api/admin/manual',{title:'Untitled AI briefing',subject:'Untitled AI briefing',intro:'',closing:'',items:[]});await refresh();openIssue(x.issue_id)})
     });
     $('#quick-generate').addEventListener('click',()=>action(async()=>{
       toast('Asking your local Gemma model to prepare a grounded draft.');
-      const x=await api('/api/admin/draft',{});await refresh();state.currentId=x.issue_id;editor();toast('Gemma draft created. Review each claim before approval.');
+      const x=await api('/api/admin/draft',{});await refresh();openIssue(x.issue_id);toast('Gemma draft created. Review each claim before approval.');
     }));
     if(state.data.standalone_pilot) $('#quick-generate').remove();
-    $$('[data-open]').forEach(b=>b.addEventListener('click',()=>{state.currentId=Number(b.dataset.open);editor()}));
+    $$('[data-open]').forEach(b=>b.addEventListener('click',()=>{openIssue(b.dataset.open)}));
   }
   async function action(fn){
     if(state.busy)return;
@@ -87,6 +77,11 @@
      <div class="form-field"><label>Why it matters</label><textarea name="why" rows="2">${escapeHtml(item.why||'')}</textarea></div>
      <div class="two-fields"><div class="form-field"><label>Source name</label><input name="source" value="${escapeHtml(item.source||'Original source')}"></div><div class="form-field"><label>Source URL</label><input name="url" type="url" value="${escapeHtml(item.url||'')}" required placeholder="https://…"></div></div>
     </fieldset>`;
+  }
+  function openIssue(id){
+    state.currentId=Number(id);editor();
+    const back=$('#back-to-issues');
+    if(back){back.focus({preventScroll:true});back.scrollIntoView({block:'start',behavior:'instant'})}
   }
   function editor(){
     const issue=state.data.issues.find(i=>i.id===state.currentId);
@@ -110,7 +105,7 @@
       $('#issue-form').after(release);
       const retry=$('#publication-retry');if(retry)retry.addEventListener('click',()=>action(async()=>{await api(`/api/admin/publication/${publication.id}/retry`,{});toast('Release recovery queued. It will verify the existing GitHub branch and pull request before continuing.');await refresh()}));
     }
-    $('#back-to-issues').addEventListener('click',()=>{state.currentId=null;state.tab='overview';render()});
+    $('#back-to-issues').addEventListener('click',()=>{state.currentId=null;state.tab='overview';render();const row=$(`[data-open="${issue.id}"]`);if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'nearest',behavior:'instant'})}});
     if(!isPublished){
       $('#add-story').addEventListener('click',()=>{$('#story-fields').insertAdjacentHTML('beforeend',itemMarkup({},$$('.story-form').length));wireRemoves();form.dispatchEvent(new Event('input',{bubbles:true}))});
       $('#issue-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{await api(`/api/admin/issue/${issue.id}/save`,{...gather(),version:issue.version});toast('Draft saved. Approval reset so you can review changes.');await refresh()})});
@@ -177,7 +172,7 @@
       const ids=$$('input[name="story"]:checked').map(x=>Number(x.value));
       if(!ids.length||ids.length>8)throw Error('Select between 1 and 8 stories');
       toast('Generating a local Gemma draft from your selected sources.');
-      const x=await api('/api/admin/draft',{story_ids:ids,topic:state.topic});await refresh();state.currentId=x.issue_id;editor();toast('Draft ready. Verify all details and approve before publishing.');
+      const x=await api('/api/admin/draft',{story_ids:ids,topic:state.topic});await refresh();openIssue(x.issue_id);toast('Draft ready. Verify all details and approve before publishing.');
     }));
   }
   function importTab(){
@@ -187,7 +182,7 @@
     $('#import-file').addEventListener('change',async e=>{if(e.target.files[0])$('#json-import').value=await e.target.files[0].text()});
     $('#import-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
       let data;try{data=JSON.parse($('#json-import').value)}catch{throw Error('Enter valid JSON')}
-      const x=await api('/api/admin/import',data);await refresh();state.currentId=x.issue_id;editor();toast(x.created?'Imported. Review and approve before publishing.':'Already imported. Existing edition opened without changes.');
+      const x=await api('/api/admin/import',data);await refresh();openIssue(x.issue_id);toast(x.created?'Imported. Review and approve before publishing.':'Already imported. Existing edition opened without changes.');
     })});
   }
   async function agentTab(){
@@ -243,7 +238,7 @@
     $('#agent-run').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/run',{edition_type:'manual'});toast('Agent run queued. It will only create an unapproved draft.');setTimeout(agentTab,1200)}));
     $('#agent-pause').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/pause',{});await agentTab();toast('Scheduled agent runs paused.')}));
     $('#agent-resume').addEventListener('click',()=>action(async()=>{await api('/api/admin/agent/resume',{});await agentTab();toast('Scheduled agent runs resumed.')}));
-    $$('[data-agent-open]').forEach(button=>button.addEventListener('click',()=>{state.currentId=Number(button.dataset.agentOpen);editor()}));
+    $$('[data-agent-open]').forEach(button=>button.addEventListener('click',()=>{openIssue(button.dataset.agentOpen)}));
     $$('[data-publication-retry]').forEach(button=>button.addEventListener('click',()=>action(async()=>{await api(`/api/admin/publication/${button.dataset.publicationRetry}/retry`,{});toast('Release recovery queued. It will inspect the existing branch and pull request before retrying.');await agentTab()})));
     $$('[data-ack]').forEach(button=>button.addEventListener('click',()=>action(async()=>{await api(`/api/admin/agent/notification/${button.dataset.ack}/ack`,{});await agentTab()})));
     state.agentPoll=setInterval(()=>{if(state.tab==='agent'&&!state.busy)agentTab()},15000);

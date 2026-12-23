@@ -192,7 +192,9 @@ class TestHTTP(unittest.TestCase):
     def test_complete_editor_and_subscriber_flow(self):
         status, body, _ = self.call("/")
         self.assertEqual(status, 200)
-        self.assertIn(b"SIGNAL", body)
+        self.assertIn(b'<h1 class="professional-heading">Signal Daily</h1>', body)
+        self.assertIn(b'aria-label="Dark mode"', body)
+        self.assertNotIn(b"/static/app.js", body)
         status, body, _ = self.call("/api/admin/data")
         self.assertEqual(status, 401)
         status, body, _ = self.call("/api/login", {"password": server.ADMIN_PASSWORD})
@@ -510,6 +512,11 @@ class TestHTTP(unittest.TestCase):
             "/robots.txt",
             "/static/app.js",
             "/static/style.css",
+            "/static/design.css",
+            "/static/reader.css",
+            "/static/theme.js",
+            "/static/subscribe.js",
+            "/static/fonts/geist-latin-variable.woff2",
             "/health",
         ):
             with self.subTest(path=path):

@@ -27,6 +27,15 @@ jobs:
       - run: node --check static/app.js
       - run: node --check tools/capture_screenshots.cjs
       - run: node --check tools/acceptance_browser.cjs
+      - run: node --check static/theme.js
+      - run: node --check static/comet.js
+      - run: node --check static/reader.js
+      - run: node --check static/subscribe.js
+      - run: node --check tools/public_reader_browser.cjs
+      - run: node --check tools/local_reader_browser.cjs
+      - run: node --check tools/consent_browser.cjs
+      - run: python tools/build_public.py --output .tmp/ci-pages
+      - run: python tools/build_public.py --output .tmp/ci-pages --verify
       - run: python -m bandit -q -r . --exclude ./.tmp,./tests,./.venv,./data
       - run: python tools/release_audit.py
       - run: python tools/check_docs.py

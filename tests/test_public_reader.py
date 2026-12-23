@@ -158,10 +158,29 @@ class StaticReaderTests(DatabaseTest):
         self.assertFalse(any(name.startswith("issue/") for name in files))
         self.assertTrue(
             all(
-                name.endswith((".html", ".css", ".js", ".xml", ".txt")) or name == ".nojekyll"
+                name.endswith((".html", ".css", ".js", ".xml", ".txt", ".woff2"))
+                or name == ".nojekyll"
                 for name in files
             )
         )
+        self.assertNotIn("assets/app.js", files)
+        self.assertNotIn("assets/style.css", files)
+        self.assertNotIn("assets/subscribe.js", files)
+        self.assertIn("assets/icons-LICENSE.txt", files)
+        self.assertIn(b'<svg aria-hidden="true"', files["index.html"])
+        for asset in build_public.reader_ui.FONT_ASSETS:
+            self.assertIn("assets/" + asset, files)
+        for name in (
+            "index.html",
+            "archive/index.html",
+            "subscribe/index.html",
+            "privacy/index.html",
+            "404.html",
+        ):
+            with self.subTest(page=name):
+                self.assertIn(b"Kaushik Yellanki", files[name])
+                self.assertIn(b'aria-label="Dark mode"', files[name])
+                self.assertIn(b"https://kaaush.vercel.app/", files[name])
 
     def test_provider_form_is_opt_in_and_validated(self):
         self.configure(True, "synthetic-owner-test")
