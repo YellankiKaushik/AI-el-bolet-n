@@ -25,6 +25,7 @@ import db
 import feeds
 import llm
 import mailer
+import reader_ui
 from validation import verify_issue, valid_url, email_address, TOPICS
 
 ROOT = Path(__file__).resolve().parent
@@ -117,68 +118,43 @@ def layout(title, content, admin=False, *, canonical=None, description=None, art
         if os.getenv("DEMO_MODE", "false").lower() == "true"
         else ""
     )
-    nav = (
-        '<a href="/">Home</a><a href="/archive">Archive</a><a class="nav-cta" href="/#subscribe">Subscribe <span>↗</span></a>'
-        if not admin
-        else '<a href="/">← View site</a><a href="/archive">Archive</a>'
+    signup = None if standalone_pilot() or static_publication_mode() else "/#subscribe"
+    active = (
+        "Editor"
+        if admin
+        else "Home"
+        if canonical == "/"
+        else "Archive"
+        if canonical and canonical.startswith("/archive")
+        else ""
     )
-    if (standalone_pilot() or static_publication_mode()) and not admin:
-        nav = '<a href="/">Home</a><a href="/archive">Archive</a>'
-    asset_version = max(
-        (ROOT / "static/app.js").stat().st_mtime_ns, (ROOT / "static/style.css").stat().st_mtime_ns
-    )
-    content = content.replace("<main", '<main id="main-content"', 1)
+    if article:
+        active = "Edition"
+    # Keep main IDs for skip navigation without duplicating shared reader markup.
+    if 'id="main-content"' not in content:
+        content = content.replace("<main", '<main id="main-content"', 1)
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="{esc(description)}"><meta property="og:description" content="{esc(description)}">
-<meta name="robots" content="{"index,follow" if canonical and not admin else "noindex,nofollow"}">{metadata}<meta property="og:title" content="{esc(title)} | Signal Daily"><title>{esc(title)} | Signal Daily</title><link rel="stylesheet" href="/static/style.css?v={asset_version}"></head>
-<body class="{"admin-page" if admin else ""}"><a class="skip-link" href="#main-content">Skip to content</a><div class="topbar"><div class="topbar-inner"><a class="wordmark" href="/">SIGNAL<span class="logo-dot">●</span> DAILY</a><nav aria-label="Main navigation">{nav}</nav></div></div>
-{demo_banner}{content}<footer class="footer"><div class="footer-inner"><div><strong>SIGNAL<span class="logo-dot">●</span> DAILY</strong><p>Independent AI reporting, distilled with care.</p></div><p>AI drafts. Human approves. Source links always.</p><span>© {datetime.now().year} Signal Daily · <a href="/admin">Editor login</a></span></div></footer>
-<script src="/static/app.js?v={asset_version}" defer></script></body></html>'''
+<meta name="robots" content="{"index,follow" if canonical and not admin else "noindex,nofollow"}">{metadata}<meta property="og:title" content="{esc(title)} | Signal Daily"><title>{esc(title)} | Signal Daily</title>{reader_ui.assets("/static/", editor=admin, dynamic=True)}</head>
+<body class="{"admin-page" if admin else ""}">{reader_ui.header("/", "/archive", signup, active, editor=admin)}
+{demo_banner}{content}{reader_ui.footer("/", "/archive", "/feed.xml", signup, editor=True)}
+</body></html>'''
 
 
 def signup_form(style=""):
     if standalone_pilot() or static_publication_mode():
-        return '<p class="muted">Email subscriptions are not open yet. <a href="/archive">Read the archive</a>.</p>'
-    return f"""<form class="subscribe-form {esc(style)}" data-subscribe-form><label class="sr-only" for="email-{esc(style)}">Email address</label><input id="email-{esc(style)}" type="email" name="email" placeholder="you@company.com" required maxlength="254" autocomplete="email"><button type="submit">Get the briefing <span>↗</span></button><p class="form-message" role="status" aria-live="polite"></p></form>"""
+        return '<p class="copy">Email subscriptions are not open yet. <a class="inline-link" href="/feed.xml">Follow the RSS feed</a> or <a class="inline-link" href="/archive">read the archive</a>.</p>'
+    return f"""<form class="subscribe-form {esc(style)}" data-subscribe-form><label for="email-{esc(style)}">Email address</label><input id="email-{esc(style)}" type="email" name="email" placeholder="you@example.com" required maxlength="254" autocomplete="email"><button class="action golden-surface" type="submit">Get the briefing →</button><p class="form-message" role="status" aria-live="polite"></p></form>
+<p class="meta">Confirm your email address to opt in. Unsubscribe anytime.</p>"""
 
 
 def story_card(issue, featured=False):
-    dt = issue.get("published_at") or issue.get("created_at", "")
-    day = esc(dt[:10])
-    summ = issue.get("intro", "")[:155]
-    cls = "feature-card" if featured else "issue-card"
-    return f'''<a class="{cls}" href="/issue/{quote(issue["slug"])}"><div class="eyebrow">{esc(issue.get("topic", "AI"))} <span>•</span> {day}</div>
-<h3>{esc(issue["title"])}</h3><p>{esc(summ)}</p><span class="text-link">Read the issue <span>↗</span></span></a>'''
+    return reader_ui.card(issue, "/issue/" + quote(issue["slug"], safe=""), featured)
 
 
 def home():
     issues = db.get_issues(published_only=True, limit=7)
-    latest = issues[0] if issues else None
-    feature = (
-        story_card(latest, True)
-        if latest
-        else """<div class="feature-card empty"><div class="eyebrow">THE FIRST EDITION</div><h3>Something worth reading is coming.</h3><p>The editor is preparing the inaugural issue. Subscribe for the first dispatch.</p><span class="text-link">Made with a local AI model. Published by a human.</span></div>"""
-    )
-    others = (
-        "".join(story_card(i) for i in issues[1:])
-        or '<p class="muted">Published editions will appear here.</p>'
-    )
-    body = f"""<main><section class="hero wrap"><div class="hero-copy"><div class="edition-label"><span class="live-dot"></span> INDEPENDENT AI NEWSLETTER <span class="separator">/</span> HUMAN-EDITED</div>
-<h1>Make sense of<br><em>what's next.</em></h1><p class="hero-subtitle">AI moves fast. We find the signal, explain what changed, and show you why it matters. An essential briefing for curious builders.</p>
-{signup_form("hero-form")}<div class="assurance">Free to read <span>·</span> Original source links <span>·</span> Unsubscribe anytime</div></div>
-<div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="orbit-cross">✳</div><div class="art-label art-label-top">RESEARCH / TOOLS / MODELS</div><div class="art-label art-label-bottom">LESS NOISE<br>MORE SIGNAL.</div><span class="coordinate">SD—001</span></div></section>
-<section class="ticker"><div class="ticker-inner"><span>THE EDITOR'S PROMISE</span><strong>Facts before hype.</strong><span>✳</span><strong>Context over clicks.</strong><span>✳</span><strong>Readers first.</strong></div></section>
-<section class="wrap stories-section"><div class="section-heading"><div><div class="eyebrow">THE LATEST</div><h2>Fresh from the feed<span class="pink">.</span></h2></div><a class="text-link" href="/archive">All editions ↗</a></div><div class="featured-layout">{feature}<aside class="how-it-works"><div class="eyebrow">HOW IT WORKS</div><h3>A better way to stay ahead.</h3><div class="step"><b>01</b><div><strong>Curated inputs</strong><p>Trusted RSS headlines and primary sources—not invented news.</p></div></div><div class="step"><b>02</b><div><strong>Local AI draft</strong><p>Your own Gemma model summarizes and explains.</p></div></div><div class="step"><b>03</b><div><strong>Human review</strong><p>Every edition is checked and approved before publishing.</p></div></div></aside></div></section>
-<section class="wrap archive-preview"><div class="section-heading"><div><div class="eyebrow">FROM THE ARCHIVE</div><h2>Previously on Signal<span class="pink">.</span></h2></div></div><div class="issues-grid">{others}</div></section>
-<section id="subscribe" class="bottom-cta wrap"><div class="eyebrow">YOUR INBOX, UPGRADED</div><h2>Stay curious.<br><em>Stay informed.</em></h2><p>One sharp briefing. The stories that count. Nothing you don't need.</p>{signup_form("bottom-form")}</section></main>"""
-    if standalone_pilot():
-        body = (
-            body.replace(
-                "Subscribe for the first dispatch.", "Check the archive for the first edition."
-            )
-            .replace("Unsubscribe anytime", "Read online")
-            .replace("YOUR INBOX, UPGRADED", "READ ONLINE")
-        )
+    body = reader_ui.homepage(issues, "/archive", signup_form("hero-form"), story_card)
     return layout("The AI briefing without the noise", body, canonical="/")
 
 
@@ -202,8 +178,18 @@ def archive(query=None):
     links = ""
     for number, label in ((page - 1, "← Previous"), (page + 1, "Next →")):
         if number > 0 and (number < page or more):
-            links += f'<a class="btn btn-outline" href="/archive?q={quote(search)}&amp;topic={quote(topic)}&amp;page={number}">{label}</a>'
-    body = f'''<main class="wrap page-content"><div class="eyebrow">LIBRARY / ALL EDITIONS</div><h1 class="page-title">The archive<span class="pink">.</span></h1><p class="page-lead">Every edition, available to everyone. No paywall, no algorithm.</p><form class="search-line" method="get" action="/archive"><input name="q" type="search" value="{esc(search)}" placeholder="Search editions…" aria-label="Search editions"><select name="topic" aria-label="Topic">{options}</select><button class="btn btn-dark" type="submit">Search</button></form><div class="issues-grid" id="archive-grid">{"".join(story_card(i) for i in issues) or '<div class="empty-archive" role="status">No editions match. Try another search or topic.</div>'}</div><nav aria-label="Archive pages">{links}</nav></main>'''
+            links += f'<a class="quiet-action golden-surface" href="/archive?q={quote(search)}&amp;topic={quote(topic)}&amp;page={number}">{label}</a>'
+    cards = "".join(story_card(issue) for issue in issues) or reader_ui.empty(
+        "No editions match.", "Try another search or topic."
+    )
+    filters = f'''<form class="signal-filters server-filters" method="get" action="/archive" role="search">
+      <label for="server-query">Search editions<input id="server-query" name="q" type="search" value="{esc(search)}" maxlength="120" placeholder="Search editions"></label>
+      <label for="server-topic">Topic<select id="server-topic" name="topic" aria-label="Topic">{options}</select></label><div class="actions"><button class="action golden-surface" type="submit">Search</button><a href="/archive" class="quiet-action">Clear filters</a></div></form>'''
+    body = reader_ui.archive_page(
+        cards,
+        filters,
+        f'<nav class="actions archive-pagination" aria-label="Archive pages">{links}</nav>',
+    )
     canonical = "/archive" + (f"?page={page}" if page > 1 and not search and not topic else "")
     return layout(
         "Archive",
@@ -214,32 +200,9 @@ def archive(query=None):
 
 
 def issue_page(issue):
-    def source_date_note(item):
-        dates = []
-        published = item.get("published_at", "")
-        updated = item.get("updated_at", "")
-        dates.append(
-            "Source publication date: " + published
-            if published
-            else "Source publication date not supplied"
-        )
-        if updated and updated != published:
-            dates.append("Source updated: " + updated)
-        return esc(" · ".join(dates))
-
-    items = "".join(
-        f'''<article class="issue-story"><div class="story-number">0{idx} / {esc(item["source"])}</div><h2>{esc(item["headline"])}</h2><p>{esc(item["summary"])}</p><p class="source-date">{source_date_note(item)}</p>
-<div class="why-box"><span>WHY IT MATTERS</span><p>{esc(item.get("why", ""))}</p></div><a class="source-link" href="{esc(item["url"])}" target="_blank" rel="noopener noreferrer">Explore the original source ↗</a></article>'''
-        for idx, item in enumerate(issue["items"], 1)
-    )
-    content = f"""<main class="wrap issue-layout"><article><a href="/archive" class="back-link">← All editions</a><div class="eyebrow">SIGNAL DAILY / {esc((issue["published_at"] or "")[:10])}</div><h1 class="issue-headline">{esc(issue["title"])}</h1><p class="issue-intro">{esc(issue["intro"])}</p><div class="issue-rule">THE STORIES <span>✳</span> ISSUE NO. {issue["id"]:03d}</div>{items}<div class="closing-note"><div class="eyebrow">THE TAKEAWAY</div><p>{esc(issue["closing"])}</p></div></article><aside class="issue-aside"><div class="sticky-signup"><div class="eyebrow">NEVER MISS THE SIGNAL</div><h3>Good news, delivered.</h3><p>Useful AI updates, published after human review.</p>{signup_form("side-form")}</div></aside></main>"""
-    if standalone_pilot():
-        content = content.replace("NEVER MISS THE SIGNAL", "MORE EDITIONS").replace(
-            "Good news, delivered.", "Keep reading."
-        )
     return layout(
         issue["title"],
-        content,
+        reader_ui.article_page(issue, "/archive", signup_form("side-form"), new_tab=True),
         canonical="/issue/" + quote(issue["slug"], safe="") if issue.get("slug") else None,
         description=issue["intro"][:250],
         article=True,
@@ -249,7 +212,10 @@ def issue_page(issue):
 def simple_page(title, headline, text):
     return layout(
         title,
-        f'<main class="wrap message-page"><div class="eyebrow">SIGNAL DAILY</div><h1>{esc(headline)}</h1><p>{esc(text)}</p><a href="/" class="primary-link">Back to home ↗</a></main>',
+        reader_ui.simple_page(
+            headline,
+            f'<p class="copy">{esc(text)}</p><a href="/" class="action golden-surface">Back to home →</a>',
+        ),
     )
 
 
@@ -393,14 +359,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, layout("Editor dashboard", body, admin=True))
         if path.startswith("/static/"):
             name = path.removeprefix("/static/")
-            if name not in ("style.css", "app.js"):
+            if name not in (*reader_ui.READER_ASSETS, "style.css", "app.js", "subscribe.js"):
                 return self.send(404, "Not found", "text/plain")
             data = (ROOT / "static" / name).read_bytes()
-            ctype = (
-                "text/css; charset=utf-8"
-                if name.endswith(".css")
-                else "text/javascript; charset=utf-8"
-            )
+            ctype = {
+                ".css": "text/css; charset=utf-8",
+                ".js": "text/javascript; charset=utf-8",
+                ".woff2": "font/woff2",
+                ".txt": "text/plain; charset=utf-8",
+            }[Path(name).suffix]
             return self.send(200, data, ctype, {"Cache-Control": "public,max-age=300"})
         if path == "/health":
             try:
@@ -486,7 +453,10 @@ class Handler(BaseHTTPRequestHandler):
             token = path.split("/", 2)[2]
             if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", token):
                 return self.send(404, "Not found", "text/plain")
-            body = f"""<main class="wrap message-page"><div class="eyebrow">PREFERENCES</div><h1>Leave the list?</h1><p>Click below to unsubscribe from future Signal Daily emails.</p><form method="post" action="/unsubscribe/{esc(token)}"><button class="primary-link" type="submit">Confirm unsubscribe</button></form></main>"""
+            body = reader_ui.simple_page(
+                "Leave the list?",
+                f'<p class="copy">Click below to unsubscribe from future Signal Daily emails.</p><form method="post" action="/unsubscribe/{esc(token)}"><button class="action golden-surface" type="submit">Confirm unsubscribe</button></form>',
+            )
             return self.send(200, layout("Unsubscribe", body))
         return self.send(
             404, simple_page("Not found", "This page has moved.", "Try the homepage or archive.")

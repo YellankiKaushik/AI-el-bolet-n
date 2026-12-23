@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.public_editions import ROOT, read_editions, scan_public, timestamp
 from validation import TOPICS
+import reader_ui
 
 BASE = "/AI-el-bolet-n/"
 ORIGIN = "https://yellankikaushik.github.io"
@@ -56,68 +57,58 @@ def layout(
         else f'<link rel="canonical" href="{escape(canonical)}"><meta property="og:url" content="{escape(canonical)}">'
     )
     form_action = "https://buttondown.com" if username else "'none'"
+    active = {"": "Home", "archive/": "Archive", "subscribe/": "Subscribe"}.get(
+        path, "Edition" if article else ""
+    )
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} | Signal Daily</title><meta name="description" content="{escape(description)}">
 <meta name="robots" content="{"noindex,follow" if noindex else "index,follow"}">{meta}
 <meta property="og:title" content="{escape(title)} | Signal Daily"><meta property="og:description" content="{escape(description)}"><meta property="og:type" content="{"article" if article else "website"}">
-<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action {form_action}">
-<link rel="alternate" type="application/rss+xml" title="Signal Daily" href="{BASE}feed.xml"><link rel="stylesheet" href="{BASE}assets/style.css"><link rel="stylesheet" href="{BASE}assets/reader.css"></head>
-<body><a class="skip-link" href="#main-content">Skip to content</a><header class="topbar"><div class="topbar-inner"><a class="wordmark" href="{BASE}">SIGNAL<span class="logo-dot">✳</span> DAILY</a><nav aria-label="Main navigation"><a href="{BASE}">Home</a><a href="{BASE}archive/">Archive</a><a class="nav-cta" href="{BASE}subscribe/">Subscribe</a></nav></div></header>
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action {form_action}">
+<link rel="alternate" type="application/rss+xml" title="Signal Daily" href="{BASE}feed.xml">{reader_ui.assets(BASE + "assets/")}</head>
+<body>{reader_ui.header(BASE, BASE + "archive/", BASE + "subscribe/", active)}
 {body}
-<footer class="footer"><div class="footer-inner"><div><strong>SIGNAL<span class="logo-dot">✳</span> DAILY</strong><p>Independent AI reporting, distilled with care.</p></div><p>AI drafts. Human approves. Source links always.</p><span><a href="{BASE}feed.xml">RSS feed</a> · <a href="{BASE}privacy/">Privacy</a></span></div></footer><script src="{BASE}assets/reader.js" defer></script></body></html>\n'''
+{reader_ui.footer(BASE, BASE + "archive/", BASE + "feed.xml", BASE + "subscribe/", BASE + "privacy/")}</body></html>\n'''
 
 
 def card(record, featured=False):
-    excerpt = record["intro"]
-    if len(excerpt) > 160:
-        excerpt = excerpt[:157].rsplit(" ", 1)[0] + "…"
-    css = "feature-card" if featured else "issue-card"
-    return f'''<a class="{css}" data-edition data-topic="{escape(record["topic"])}" href="{BASE}issue/{record["slug"]}/"><div class="eyebrow">{escape(record["topic"])} <span>·</span> <time datetime="{escape(record["published_at"])}">{record["published_at"][:10]}</time></div><h3>{escape(record["title"])}</h3><p>{escape(excerpt)}</p><span class="text-link">Read the issue ↗</span></a>'''
+    return reader_ui.card(record, BASE + "issue/" + record["slug"] + "/", featured)
 
 
 def subscribe(username):
     if not username:
-        return f'<p class="muted">Email subscriptions are not open yet. <a class="text-link" href="{BASE}feed.xml">Follow the RSS feed ↗</a> or browse the archive.</p>'
-    return f'''<form class="subscribe-form" action="https://buttondown.com/api/emails/embed-subscribe/{username}" method="post"><label for="subscribe-email">Email address</label><input id="subscribe-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" aria-describedby="subscribe-note"><input type="hidden" name="embed" value="1"><button type="submit">Subscribe ↗</button></form><p id="subscribe-note">Buttondown handles your email and will show the signup result. Confirm the link in your inbox before receiving newsletters. You can unsubscribe from any edition. <a href="{BASE}privacy/">Privacy details</a>.</p>'''
+        return f'<p class="copy">Email subscriptions are not open yet. <a class="inline-link" href="{BASE}feed.xml">Follow the RSS feed</a> or browse the archive.</p>'
+    return f'''<form class="subscribe-form" action="https://buttondown.com/api/emails/embed-subscribe/{username}" method="post"><label for="subscribe-email">Email address</label><input id="subscribe-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" aria-describedby="subscribe-note"><input type="hidden" name="embed" value="1"><button class="action golden-surface" type="submit">Subscribe →</button></form><p class="meta" id="subscribe-note">Buttondown handles your email and will show the signup result. Confirm the link in your inbox before receiving newsletters. You can unsubscribe from any edition. <a class="inline-link" href="{BASE}privacy/">Privacy details</a>.</p>'''
 
 
 def home(records, username):
-    latest = (
-        card(records[0], True)
-        if records
-        else '<div class="feature-card empty"><h3>The first edition is on its way.</h3><p>Every edition is reviewed by a human before publication.</p></div>'
-    )
-    others = (
-        "".join(card(r) for r in records[1:7])
-        or '<p class="muted">Published editions will appear here.</p>'
-    )
-    body = f'''<main id="main-content"><section class="hero wrap"><div class="hero-copy"><div class="edition-label"><span class="live-dot"></span> INDEPENDENT AI NEWSLETTER <span class="separator">/</span> HUMAN-EDITED</div><h1>Make sense of<br><em>what's next.</em></h1><p class="hero-subtitle">AI moves fast. We find the signal, explain what changed, and show you why it matters. An essential briefing for curious builders.</p><p><a class="btn btn-dark" href="{BASE}archive/">Browse editions ↗</a> <a class="text-link" href="{BASE}subscribe/">Subscribe</a></p><div class="assurance">Free to read · Original source links · Human reviewed</div></div><div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="orbit-cross">✳</div><div class="art-label art-label-top">RESEARCH / TOOLS / MODELS</div><div class="art-label art-label-bottom">LESS NOISE<br>MORE SIGNAL.</div></div></section>
-<section class="ticker"><div class="ticker-inner"><span>THE EDITOR'S PROMISE</span><strong>Facts before hype.</strong><strong>Context over clicks.</strong><strong>Readers first.</strong></div></section><section class="wrap stories-section"><div class="section-heading"><h2>Fresh from the feed<span class="pink">.</span></h2><a class="text-link" href="{BASE}archive/">All editions ↗</a></div><div class="featured-layout">{latest}<aside class="how-it-works"><h3>A better way to stay ahead.</h3><p>We collect trustworthy sources, draft with local AI, and review every edition before publication.</p></aside></div></section><section class="wrap archive-preview"><div class="section-heading"><h2>Previously on Signal<span class="pink">.</span></h2></div><div class="issues-grid">{others}</div></section><section class="bottom-cta wrap"><h2>Stay curious.<br><em>Stay informed.</em></h2><p>Read the latest edition online or follow our newsletter.</p><a class="btn btn-dark" href="{BASE}subscribe/">Subscription options</a></section></main>'''
+    body = reader_ui.homepage(records, BASE + "archive/", subscribe(username), card)
     return layout("The AI briefing without the noise", body, "", username=username)
 
 
 def archive(records, username):
     options = "".join(f'<option value="{topic}">{topic}</option>' for topic in TOPICS)
     cards = "".join(card(r) for r in records)
-    body = f'''<main id="main-content" class="wrap page-content reader-page"><h1 class="page-title">The archive<span class="pink">.</span></h1><p class="page-lead">Every published edition, available to everyone.</p><div class="search-line" role="search" aria-label="Filter newsletter archive"><div><label for="archive-query">Search editions</label><input id="archive-query" type="search" maxlength="120" placeholder="Search editions…"></div><div><label for="archive-topic">Topic</label><select id="archive-topic"><option value="">All topics</option>{options}</select></div><button type="button" id="archive-clear" class="btn btn-outline">Clear filters</button></div><p id="archive-status" role="status" aria-live="polite">{len(records)} published editions</p><h2 class="sr-only">Published editions</h2><div class="issues-grid" id="archive-grid">{cards}</div><p id="archive-empty"{" hidden" if records else ""}>No published editions match yet. Try clearing the filters or check back for a new edition.</p><noscript><p>Search requires JavaScript; all published editions are listed above.</p></noscript></main>'''
+    filters = f"""<div class="signal-filters" role="search" aria-label="Filter newsletter archive">
+      <label for="archive-query">Search editions<input id="archive-query" type="search" maxlength="120" placeholder="Search editions"></label>
+      <label for="archive-topic">Topic<select id="archive-topic"><option value="">All topics</option>{options}</select></label>
+      <button type="button" id="archive-clear" class="quiet-action golden-surface">Clear filters</button>
+    </div>"""
+    status = f'<p id="archive-status" class="meta" role="status" aria-live="polite">{len(records)} published editions</p>'
+    empty = f'<div id="archive-empty"{" hidden" if records else ""}>{reader_ui.empty("No matching editions" if records else "No published editions yet", "Try clearing the filters or check back for a new edition.")}</div>'
+    body = reader_ui.archive_page(
+        cards,
+        filters,
+        empty
+        + '<noscript><p class="copy">Search requires JavaScript; all published editions are listed above.</p></noscript>',
+        status,
+    )
     return layout("Archive", body, "archive/", username=username)
 
 
 def issue(record, username):
-    stories = []
-    for item in record["items"]:
-        note = (
-            "Published: " + item["published_at"]
-            if item["published_at"]
-            else "Publication date not supplied by source"
-        )
-        if item["updated_at"] and item["updated_at"] != item["published_at"]:
-            note += " · Updated: " + item["updated_at"]
-        stories.append(
-            f'''<section class="issue-story"><div class="story-number">{escape(item["source"])}</div><h2>{escape(item["headline"])}</h2><p>{escape(item["summary"])}</p><p class="source-date">{escape(note)}</p><div class="why-box"><span>WHY IT MATTERS</span><p>{escape(item["why"])}</p></div><a class="source-link" href="{escape(item["url"])}" rel="noopener noreferrer">Explore the original source ↗</a></section>'''
-        )
-    body = f'''<main id="main-content" class="wrap issue-layout"><article><a class="back-link" href="{BASE}archive/">← All editions</a><div class="eyebrow">SIGNAL DAILY / <time datetime="{escape(record["published_at"])}">{record["published_at"][:10]}</time> / {escape(record["topic"])}</div><h1 class="issue-headline">{escape(record["title"])}</h1><p class="issue-intro">{escape(record["intro"])}</p><div class="issue-rule">THE STORIES</div>{"".join(stories)}<div class="closing-note"><h2>The takeaway</h2><p>{escape(record["closing"])}</p></div></article><aside class="issue-aside"><div class="sticky-signup"><h2>Keep reading.</h2><p>Useful AI updates, published after human review.</p><a class="text-link" href="{BASE}subscribe/">Subscription options ↗</a><p><a href="{BASE}archive/">Browse all editions</a></p></div></aside></main>'''
+    body = reader_ui.article_page(record, BASE + "archive/", subscribe(username))
     return layout(
         record["title"],
         body,
@@ -130,11 +121,7 @@ def issue(record, username):
 
 def simple(title, body, path, username, noindex=False):
     return layout(
-        title,
-        f'<main id="main-content" class="wrap page-content reader-page"><h1 class="page-title">{escape(title)}<span class="pink">.</span></h1>{body}</main>',
-        path,
-        username=username,
-        noindex=noindex,
+        title, reader_ui.simple_page(title, body), path, username=username, noindex=noindex
     )
 
 
@@ -153,7 +140,7 @@ def render(directory=CONTENT):
         "archive/index.html": archive(records, username),
         "subscribe/index.html": simple(
             "Subscribe",
-            f'<p class="page-lead">Get human-reviewed AI updates in your inbox.</p>{subscribe(username)}',
+            f'<p class="copy">Get human-reviewed AI updates in your inbox.</p>{subscribe(username)}',
             "subscribe/",
             username,
         ),
@@ -165,7 +152,7 @@ def render(directory=CONTENT):
         ),
         "404.html": simple(
             "Edition not found",
-            f'<p>The requested page may have moved or may not be published yet.</p><p><a class="btn btn-dark" href="{BASE}archive/">Browse the archive</a> <a href="{BASE}">Return home</a></p>',
+            f'<p>The requested page may have moved or may not be published yet.</p><p><a class="action golden-surface" href="{BASE}archive/">Browse the archive</a> <a href="{BASE}">Return home</a></p>',
             "404.html",
             username,
             noindex=True,
@@ -190,12 +177,8 @@ def render(directory=CONTENT):
         f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Signal Daily</title><link>{SITE}</link><description>Independent AI news, human reviewed.</description>{"".join(rss)}</channel></rss>\n'
     )
     result = {name: data.encode("utf-8") for name, data in files.items()}
-    for name, source in {
-        "style.css": "static/style.css",
-        "reader.css": "static/reader.css",
-        "reader.js": "static/reader.js",
-    }.items():
-        result["assets/" + name] = (ROOT / source).read_text(encoding="utf-8").encode("utf-8")
+    for name in reader_ui.READER_ASSETS:
+        result["assets/" + name] = (ROOT / "static" / name).read_bytes()
     for data in result.values():
         scan_public(data)
     return result

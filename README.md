@@ -17,7 +17,7 @@ This source tree still includes a tested, explicitly authorized bridge that publ
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
-*Actual application rendering, captured with Playwright. All gallery editions are fictional demo fixtures in a separate database; no real subscribers, private drafts, credentials or tokens appear.*
+*Earlier application rendering, captured with Playwright before the portfolio integration. All gallery editions are fictional demo fixtures in a separate database; no real subscribers, private drafts, credentials or tokens appear.*
 
 [Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) · [Development handoff](docs/DEVELOPMENT_HANDOFF.md) · [Historical evidence](docs/HISTORY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
@@ -41,6 +41,10 @@ This source tree still includes a tested, explicitly authorized bridge that publ
 | Automated checks | Unit/integration tests cover state transitions, HTTP access, generation validation, migrations, backup/restore, consent, delivery and safe local startup. External SMTP/model responses are mocked in the suite. |
 
 The AI sees feed headlines/descriptions, not necessarily full articles. It can still misstate facts or implications. **Open the original links and check the draft before approving it.**
+
+## Portfolio-integrated reader
+
+The local reader and independent static website share Kaushik Yellanki's portfolio design system, locally hosted fonts, light/dark appearance, responsive navigation and editorial templates. See the [design and local preview guide](docs/PORTFOLIO_READER_DESIGN.md). The screenshot gallery below records the earlier reader/workbench design.
 
 ## A look inside
 
@@ -86,7 +90,7 @@ The editor and Ollama run on your laptop; only the reviewed public export reache
 | Layer | Actual implementation |
 |---|---|
 | Backend | Python 3.11+; local standard-library HTTP server |
-| Frontend | Server-rendered HTML, original CSS and plain JavaScript; no frontend build step |
+| Frontend | Shared server-rendered HTML, portfolio-derived CSS and plain JavaScript; no frontend build step |
 | Storage | SQLite with WAL, transactions, migrations and delivery reservations |
 | AI | Local Ollama `/api/chat`, installed Gemma model, JSON schema/output validation |
 | Sources | Bounded public HTTPS RSS / Atom ingestion |
