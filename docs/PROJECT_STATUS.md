@@ -1,8 +1,10 @@
 # Project status
 
-## Current release — 21 December 2026 (IST)
+## Current reader release - 23 December 2026 (IST)
 
-The independent static reader is live at [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/), initially empty by design. The Python/SQLite editor and local Ollama remain private. No real edition or email has been published. See the [development handoff](DEVELOPMENT_HANDOFF.md) and [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for exact CI, deployment and acceptance evidence, and the current publication procedure. Subscription activation, off-device encrypted backup and fully unattended cloud drafting remain unverified. Portfolio integration is reviewed separately.
+The [independent static reader](https://yellankikaushik.github.io/AI-el-bolet-n/) is live with the portfolio-aligned design from PR #5. Its approved application revision, [5ee6e91](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/5ee6e9153598beeaa36d099d4cf8db99e16ee9e5), passed the release and Linux container workflows and [manual Pages promotion](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51324484713). The archive and RSS feed intentionally contain no real editions; separate public content review and promotion are required. The Python/SQLite editor and local Ollama remain private, and real subscriptions and email delivery are disabled. The live [portfolio newsletter route](https://kaaush.vercel.app/newsletter) links to the public reader; return navigation also works.
+
+See the [development handoff](DEVELOPMENT_HANDOFF.md) for consolidation and verification results and [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for the publication procedure. Off-device encrypted backup, live provider consent/delivery and fully unattended cloud drafting remain external acceptance items, not blockers for the static reader.
 
 ## Historical engineering baseline — October 2026
 

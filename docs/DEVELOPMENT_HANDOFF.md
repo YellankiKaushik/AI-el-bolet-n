@@ -2,17 +2,21 @@
 
 | | |
 |---|---|
-| Audit date | 21 December 2026 |
+| Audit date | 23 December 2026 |
 | Repository | `YellankiKaushik/AI-el-bolet-n` |
 | Roadmap | [GitHub Issue #2 — Launch Signal Daily as an independent AI newsletter](https://github.com/YellankiKaushik/AI-el-bolet-n/issues/2) |
 
-## Current release — 21 December 2026 (IST)
+## Current reader release and consolidation - 23 December 2026 (IST)
 
-The independent, intentionally empty public reader is deployed and verified at [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/). PR #3 was merged into the daily-agent feature branch, then PR #1 into main using ordinary history-preserving merges. The released main revision is [24abdd9](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/24abdd9aac60704d145f75ff735d80e7cae299f8). Main release and container security checks and manually authorized Pages promotion completed successfully. Local regression: 168 tests. See [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for the verified release evidence, owner-operated publication, rollback, backup, subscription and scheduling instructions. Git metadata in the managed local workspace remains read-only; no reset or ACL change. The latest local tree matched the deployed main tree before this documentation update.
+The portfolio-integrated [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/) reader is live. PRs #1, #3, #4 and #5 are merged, including the independent static publication architecture, daily draft-only agent, release documentation and portfolio design system. The deployed application revision [5ee6e91](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/5ee6e9153598beeaa36d099d4cf8db99e16ee9e5) passed [main release checks](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51323083826), [Linux container acceptance](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51323083845) and [manual Pages promotion](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51324484713). This documentation-only update does not change the reader artifact.
 
-The public website is static. SQLite, the private editor, Ollama and drafts stay on the owner's computer. No real edition has been approved for web publication and subscriber broadcasts remain disabled. The earlier scheduled draft completion was verified from private history and the draft was source-checked and privately revised without approval. Current isolated shell collection/loopback probes failed from managed network restrictions, but browser checks confirmed local editor health and Ollama's installed configured model; no new inference was performed. No 24/7 cloud AI or live email integration is accepted yet. The independent portfolio link is under separate [KAUSHIK PR #8](https://github.com/YellankiKaushik/KAUSHIK/pull/8) review.
+- All four former remote development branches had zero unique commits relative to main, with their tips retained in merged history. Their redundant refs were removed. Older local branches and preserved work were audited; Git metadata remains read-only in the managed workspace. The independent clean test checkout matched the reviewed application content. Do not reset the original working directory or discard private publication work.
+- Fresh local verification: 168 Python tests; 51 historical Chromium acceptance checks plus five restart checks; static synthetic reader at 1440, 1024, 768, 390 and 320 CSS pixels in both themes; isolated mocked consent and unsubscribe. All passed. These tests use fictional data only and do not contact SMTP or a signup provider.
+- Live browser verification: portfolio newsletter CTA and return link, portfolio-derived branding, fonts, light and dark mode, comet animation, desktop/tablet/mobile geometry, archive search/filter/reset, disabled subscription message, privacy and RSS pages, missing editor path. The empty archive is intentional; actual article content was exercised with isolated fictional editions, not real public publication.
 
-The following sections record the historical cleanup baseline and constraints; the current release summary and zero-cost launch guide supersede outdated hosting/deployment status and next-step assumptions while retaining the original evidence.
+The public website is static. SQLite, the private editor, Ollama, drafts and non-promoted publication data stay on the owner's computer. Real email, subscription activation, off-device encrypted backups and unattended cloud drafting remain unaccepted. Use [zero-cost launch and operations](ZERO_COST_LAUNCH.md) for exact-revision export, reviewed content PR, authorized manual Pages promotion, rollback and scheduling instructions. No portfolio repository change is needed for the reader's current navigation.
+
+The following sections describe the **historical** cleanup baseline, not the current deployment or test count. Keep their evidence and constraints, but follow the current reader summary and zero-cost guide for release decisions.
 
 ## Historical cleanup checkout
 
