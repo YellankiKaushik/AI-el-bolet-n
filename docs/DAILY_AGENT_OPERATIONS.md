@@ -40,7 +40,7 @@ Run a real manual edition from the repository root:
 & $env:SIGNAL_DAILY_PYTHON .\tools\daily_agent.py --edition manual
 ```
 
-The command collects configured and curated first-party feeds, uses the configured time window and category list, and saves a draft only when enough eligible stories pass validation. Output reports bounded run metadata; the article evidence and run history are in the private Agent tab at <http://localhost:8787/admin>. Do not paste the report or draft into a public issue.
+The command collects configured and curated first-party feeds, uses the configured time window and category list, and saves a draft only when enough eligible stories pass validation. If structured model output or ordinary deterministic quality checks fail, the agent may make one fresh correction attempt within its time budget. It blocks detected prompt injection in enriched evidence before generation, does not retry detected privacy/markup failures or unavailable model service, and saves no failed draft. Attempts and findings remain visible in private run history; passing automated checks is not independent factual verification. Output reports bounded run metadata; the article evidence and run history are in the private Agent tab at <http://localhost:8787/admin>. Do not paste the report or draft into a public issue.
 
 For collection without AI generation:
 
@@ -65,7 +65,7 @@ The Agent tab shows current/last/next execution, model loopback status, categori
 - Submit the exact saved content for review, then explicitly approve that revision. The agent cannot invoke either transition.
 - An AI revision uses only the configured local model. It saves a new draft and invalidates any previous approval; review it from the beginning.
 - Rejection records an audit event and prevents the unchanged revision from entering review again. Edit the content or request a new AI revision before submitting a different revision.
-- **Publish on this local reader** publishes only to the server currently running Signal Daily. With the local launcher this is localhost. It is separate from public portfolio publication.
+- **Publish locally for static export** publishes only to the server currently running Signal Daily. With the local launcher this is localhost. The public static reader is updated separately.
 - The agent does not contact portfolio, Buttondown, SMTP, GitHub, or Vercel.
 
 ## Configure feeds, topics and story limits
@@ -127,14 +127,10 @@ Inspect status without printing credentials:
 
 If a run fails, review its Agent tab error and source list, confirm the Ollama app is running with the expected installed model tag, then rerun manually. The lease recovers stale interrupted runs after 30 minutes. A retry can create another draft only after a successful run; inspect the queue before any retry.
 
-## Portfolio publication boundary
+## Public reader and portfolio publication boundary
 
-From a revision in `REVIEW`, use **Approve and publish to my portfolio**. For an already approved revision, use **Authorize portfolio publication**. Confirm the warning and type exactly `PUBLISH TO PORTFOLIO`. The action records approval for that exact saved revision and authorizes the GitHub/Vercel public release. It does not send subscriber email.
+Follow the [zero-cost launch and operations guide](ZERO_COST_LAUNCH.md) for the active publication path: review and approve the exact saved revision, publish locally, export only that reviewed published revision, build and verify the static preview, then open a content pull request and explicitly authorize GitHub Pages promotion. The independent public reader is the source of truth; its public-only `latest.json` endpoint is suitable for the portfolio's latest-edition preview without exporting private content or requiring separate portfolio edits for each edition.
 
-The local worker rechecks the persisted approval snapshot, exports only public content, updates the existing catalog and sitemap permalink, runs portfolio checks, pushes a scoped `signal-daily/issue-<id>-v<revision>` branch, creates or resumes its GitHub pull request, waits for successful repository checks and an exact-SHA Vercel preview, and merges only through normal GitHub review/check gates. It then waits for the exact production commit and verifies the archive, permalink and sitemap. It never uses an admin merge, manual Vercel deployment, domain change, Buttondown or SMTP. Failures remain recorded for **Check or retry release**; retries inspect the existing branch, pull request and deployment first.
-
-Git, GitHub CLI authentication, Node/npm, the Vercel Git integration and authorized Vercel CLI access are required. The Vercel CLI is used only to read protected previews with deployment protection intact. If access, required review or deployment verification is unavailable, the job stops as blocked and shows the pull request/error in the private Agent tab.
-
-`tools/publish_portfolio.py` is an internal worker step. It requires an explicit authorization job, published version and persisted human approval snapshot; validates every catalog record; refuses duplicate/conflicting IDs and slugs; preserves existing editions; and adds every published edition route to the sitemap. Use the dashboard, not the exporter CLI, for a real edition. The AI agent itself never approves or authorizes a release.
+The older portfolio publication worker and `tools/publish_portfolio.py` are retained for compatibility and historical jobs, not the recommended publication path for new editions. No unattended run may invoke that worker or bypass the exact-revision approval and Pages promotion gates. No subscriber email is sent.
 
 Local Windows notifications announce that a private draft/revision is ready, a run/source failed, or an authorized portfolio release succeeded/failed. They contain no draft text or credentials. External notification providers, Buttondown activation and subscriber email delivery remain disabled.

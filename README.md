@@ -68,7 +68,7 @@ The local reader and independent static website share Kaushik Yellanki's portfol
 
 | Mode | Local operation | Public effect |
 |---|---|---|
-| Scheduled | Windows Task Scheduler runs the draft-only agent at 07:00 and 19:00 Asia/Kolkata when the laptop is available. | None until a reviewed edition is published and promoted. |
+| Scheduled | Windows Task Scheduler runs the draft-only agent at 07:00 and 19:00 Asia/Kolkata when the laptop is available. One bounded fresh correction attempt can recover ordinary output validation failures. | None until a reviewed edition is published and promoted. |
 | On demand | Run the agent or refresh and select sources in the editor. | None; AI output is saved as a draft. |
 | Manual authoring | Start a blank edition, import JSON, add stories, and edit in the workbench. | Same review and exact-revision approval gate. |
 | Release preparation | Export the exact published revision and verify the static review preview in one command. | No push, deployment, or email; inspect the output before promoting. |

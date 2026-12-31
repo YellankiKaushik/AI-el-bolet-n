@@ -45,6 +45,10 @@ SCHEMA["properties"]["items"] = {
 }
 
 
+class ModelOutputError(ValueError):
+    """The model responded, but its output failed deterministic validation."""
+
+
 class LocalOnlyRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise URLError("Local Ollama redirects are forbidden")
@@ -164,7 +168,7 @@ def _generate(stories, topic="", revision_note=""):
         ) as resp:
             raw_bytes = resp.read(1_000_001)
         if len(raw_bytes) > 1_000_000:
-            raise ValueError("Model response exceeds size limit")
+            raise ModelOutputError("Model response exceeds size limit")
         raw = json.loads(raw_bytes)
         result = json.loads(raw["message"]["content"])
     except (URLError, TimeoutError, ConnectionError, OSError) as exc:
@@ -172,15 +176,15 @@ def _generate(stories, topic="", revision_note=""):
             "Local Ollama request failed. Check ollama serve, OLLAMA_MODEL and timeout; no cloud fallback was used."
         ) from exc
     except (KeyError, ValueError, TypeError) as exc:
-        raise ValueError("Model output was not valid structured JSON") from exc
+        raise ModelOutputError("Model output was not valid structured JSON") from exc
     if not isinstance(result, dict) or not isinstance(result.get("items"), list):
-        raise ValueError("Model did not return a valid newsletter")
+        raise ModelOutputError("Model did not return a valid newsletter")
     if not 1 <= len(result["items"]) <= 6:
-        raise ValueError("Model must return 1 to 6 stories")
+        raise ModelOutputError("Model must return 1 to 6 stories")
     prose = " ".join(str(result.get(key, "")) for key in ("title", "subject", "intro", "closing"))
     prose += " " + " ".join(str(item) for item in result["items"])
     if re.search(r"https?://", prose, re.IGNORECASE):
-        raise ValueError(
+        raise ModelOutputError(
             "Model prose must not invent inline citations; references are attached from source records"
         )
     source_by_id = {s["id"]: s for s in stories}
@@ -188,15 +192,15 @@ def _generate(stories, topic="", revision_note=""):
     used = set()
     for item in result["items"]:
         if not isinstance(item, dict) or type(item.get("story_id")) is not int:
-            raise ValueError("Model story_id must be an integer")
+            raise ModelOutputError("Model story_id must be an integer")
         sid = item["story_id"]
         if sid not in source_by_id or sid in used:
-            raise ValueError("Model returned an unknown or duplicate source reference")
+            raise ModelOutputError("Model returned an unknown or duplicate source reference")
         used.add(sid)
         original = source_by_id[sid]
         for field in ("headline", "summary", "why"):
             if not isinstance(item.get(field), str) or not item[field].strip():
-                raise ValueError(f"Model omitted {field}")
+                raise ModelOutputError(f"Model omitted {field}")
         evidence = (
             original["title"]
             + " "
@@ -208,7 +212,7 @@ def _generate(stories, topic="", revision_note=""):
         numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", evidence))
         claimed = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", item["headline"] + " " + item["summary"]))
         if not claimed <= numbers:
-            raise ValueError(
+            raise ModelOutputError(
                 "Model introduced numbers absent from source material; regenerate and review"
             )
         items.append(
@@ -227,4 +231,7 @@ def _generate(stories, topic="", revision_note=""):
             }
         )
     result["items"] = items
-    return verify_issue(result, complete=True)
+    try:
+        return verify_issue(result, complete=True)
+    except ValueError as exc:
+        raise ModelOutputError("Model edition failed schema validation") from exc
