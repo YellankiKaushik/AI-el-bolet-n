@@ -17,7 +17,7 @@ This source tree still includes a tested, explicitly authorized bridge that publ
 
 ![Signal Daily homepage rendered in a real browser with a clearly marked fictional demo workspace](docs/screenshots/homepage-desktop.png)
 
-*Earlier application rendering, captured with Playwright before the portfolio integration. All gallery editions are fictional demo fixtures in a separate database; no real subscribers, private drafts, credentials or tokens appear.*
+*Current portfolio-aligned local reader, captured on 31 December 2026 with Playwright. The gallery uses fictional demo editions in a separate database; no real subscribers, private drafts, credentials or tokens appear. The public static reader has signup disabled and no real editions yet.*
 
 [Get started](docs/GETTING_STARTED.md) · [User guide](docs/USER_GUIDE.md) · [Daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) · [Development handoff](docs/DEVELOPMENT_HANDOFF.md) · [Historical evidence](docs/HISTORY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
@@ -44,7 +44,7 @@ The AI sees feed headlines/descriptions, not necessarily full articles. It can s
 
 ## Portfolio-integrated reader
 
-The local reader and independent static website share Kaushik Yellanki's portfolio design system, locally hosted fonts, light/dark appearance, responsive navigation and editorial templates. See the [design and local preview guide](docs/PORTFOLIO_READER_DESIGN.md). The screenshot gallery below records the earlier reader/workbench design.
+The local reader and independent static website share Kaushik Yellanki's portfolio design system, locally hosted fonts, light/dark appearance, responsive navigation and editorial templates. See the [design and local preview guide](docs/PORTFOLIO_READER_DESIGN.md). The refreshed screenshot gallery below shows the current local reader and private editor. The public reader uses the same visual system but has no editor and only displays explicitly promoted public editions.
 
 ## A look inside
 
@@ -63,6 +63,19 @@ The local reader and independent static website share Kaushik Yellanki's portfol
 </p>
 
 *Mobile rendering at 390 × 844 CSS pixels, captured at 2× density. [Screenshot provenance, dimensions and reproduction](docs/screenshots/README.md). Click gallery images for their full-resolution versions.*
+
+## Daily operation: automatic or manual
+
+| Mode | Local operation | Public effect |
+|---|---|---|
+| Scheduled | Windows Task Scheduler runs the draft-only agent at 07:00 and 19:00 Asia/Kolkata when the laptop is available. One bounded fresh correction attempt can recover ordinary output validation failures. | None until a reviewed edition is published and promoted. |
+| On demand | Run the agent or refresh and select sources in the editor. | None; AI output is saved as a draft. |
+| Manual authoring | Start a blank edition, import JSON, add stories, and edit in the workbench. | Same review and exact-revision approval gate. |
+| Release preparation | Export the exact published revision and verify the static review preview in one command. | No push, deployment, or email; inspect the output before promoting. |
+
+The laptop must be on, the Windows user signed in, and the locally configured Ollama model available. A stopped laptop does not run the agent; the existing public reader remains accessible. See [daily agent operations](docs/DAILY_AGENT_OPERATIONS.md) for preflight, scheduling, recovery and manual controls.
+
+The independent reader automatically rebuilds its homepage, archive, RSS and the public-only latest-edition summary (`latest.json`) from promoted edition records. A portfolio consumer can use that summary to display the newest public edition while linking to Signal Daily; the historical portfolio catalog remains separate. The endpoint is created by the next reviewed Pages promotion, not by a local draft or a GitHub commit alone.
 
 ## How it works
 
@@ -137,6 +150,17 @@ An empty public archive is normal until you choose to publish. Use Ctrl+C in the
 6. With email disabled, choose **Publish online only** and confirm only when you are ready. On the laptop this means localhost, not a public deployment.
 7. Verify the edition on the homepage and **Archive**. Published editions are immutable; plan corrections before publishing.
 
+### Prepare the independent live reader
+
+After reviewing, explicitly approving and publishing the real edition locally, copy its actual ID and published revision from the editor. From the repository root, use the actual private database path and replace the example values:
+
+```powershell
+py -3 tools/public_editions.py --database data/signal_daily.db --issue-id 42 --version 4 --confirm 'EXPORT PUBLISHED EDITION' --preview-name issue-42-v4
+py -3 -m http.server 8796 --bind 127.0.0.1 --directory .tmp/issue-42-v4
+```
+
+Open [the static review preview](http://127.0.0.1:8796/AI-el-bolet-n/). The optional preview name combines export, build and exact-artifact verification in one operation. Use a fresh name for a retry; identical exports are reused. Stop the temporary server with Ctrl+C. Inspect the public JSON and generated pages before creating a reviewed content PR. A separate authorized Pages promotion is still required; see [zero-cost launch](docs/ZERO_COST_LAUNCH.md). Never use the demo database for a public edition.
+
 Practice repeatably with fictional content instead of real news:
 
 ```powershell
@@ -206,6 +230,20 @@ Use the [production runbook](docs/PRODUCTION_RUNBOOK.md) only when intentionally
 ```
 
 Private `data/`, `backups/`, `local-drafts/`, `.tmp/` and `.env` appear only after local use; they are not clone contents.
+
+### Parent workspace: what to keep
+
+If Signal Daily is checked out beside the portfolio inside `AI Newsletter/`, open `signal-daily/` for newsletter development. The parent is not a combined Git repository.
+
+| Folder | Purpose |
+|---|---|
+| `signal-daily/` | Active newsletter application, tests, documentation and private local state. Keep. |
+| `portfolio/` | Independent KAUSHIK repository; preserve its own Git history and work. |
+| `reference/` | Historical research and upstream reference archive, not a runtime dependency. Retain unique material. |
+| `testing/` | Synthetic testing guidance and disposable test workspaces; do not confuse these with permanent application tests. |
+| `.tmp/` | Generated output **and** historical verification evidence; inspect individual paths before removing anything. |
+
+The earlier [workspace layout](docs/WORKSPACE_LAYOUT.md) and [cleanup inventory](docs/REPOSITORY_CLEANUP_INVENTORY.md) explain why these folders were retained. Inspect current contents locally before cleanup; do not recursively delete them or use `git clean`.
 
 ## Roadmap
 

@@ -6,8 +6,8 @@
       "file": "homepage-desktop.png",
       "width": 1440,
       "height": 900,
-      "bytes": 47625,
-      "sha256": "c7be6fccb9ecaef3d5564bbcb4d0776e6dd755485e00e519601c5755e5034e5a",
+      "bytes": 213263,
+      "sha256": "605d425311f321a51fc2bc252d34b00c7c6d1e887201f5699026e4f204065eb6",
       "state": "Homepage with clearly marked fictional published editions",
       "url": "/",
       "cssViewport": {
@@ -19,8 +19,8 @@
       "file": "editor-dashboard.png",
       "width": 1440,
       "height": 900,
-      "bytes": 18227,
-      "sha256": "3b6eb857d4cfd5e19456667e36b20c1232d19cb86d96f4e5d983f16fee8b71a2",
+      "bytes": 79332,
+      "sha256": "f6607b2b4547d4e36f2f849304592c2a18d7bb7ac977eff74911ba5cc5c1d232",
       "state": "Authenticated edition dashboard; fictional data, email off",
       "url": "/admin",
       "cssViewport": {
@@ -32,8 +32,8 @@
       "file": "newsletter-editor.png",
       "width": 1440,
       "height": 900,
-      "bytes": 18362,
-      "sha256": "40ad3d2f7b4d02aea19e9725bd9721b6b92f16dd303442b1591222ff8b37002c",
+      "bytes": 69734,
+      "sha256": "87af955d70a92dd97c9ad783aa4beb451f4aaefd74338a27ec80321882aa3b5a",
       "state": "Unapproved fictional draft editor; no real news approved",
       "url": "/admin",
       "cssViewport": {
@@ -45,8 +45,8 @@
       "file": "newsletter-preview.png",
       "width": 1440,
       "height": 900,
-      "bytes": 19878,
-      "sha256": "022b3a266fd1474d8a3787abe3a9e23b9f3eaf02e479281011cd72543ca7e606",
+      "bytes": 93367,
+      "sha256": "7c27d46b963f715f3f295ab044068c6fc3f46688fbda2768388d8cab18649a51",
       "state": "Saved fictional edition preview with source references",
       "url": "/admin",
       "cssViewport": {
@@ -58,10 +58,10 @@
       "file": "published-edition.png",
       "width": 1440,
       "height": 900,
-      "bytes": 20062,
-      "sha256": "9c12b85368d6d4cb669a2057d6cb4936f51fbf84c0c355f17a1592161301fd3c",
+      "bytes": 93459,
+      "sha256": "1028fc4ecf967b53685cb43d145b12f796175528a341c8ebfc9d7a7762484608",
       "state": "Fictional published edition on localhost only",
-      "url": "/issue/demo-a-quieter-kind-of-ai-briefing-64075c",
+      "url": "/issue/demo-a-quieter-kind-of-ai-briefing-c79885",
       "cssViewport": {
         "width": 1440,
         "height": 900
@@ -71,8 +71,8 @@
       "file": "homepage-mobile.png",
       "width": 780,
       "height": 1688,
-      "bytes": 45907,
-      "sha256": "ce70cc38a6766a2790a8a8541ba13855faf113e33e3bf3c15f9eeb447bc96dac",
+      "bytes": 210477,
+      "sha256": "bf558625d529f794331502ff3e2926e3dee9239f6698b866ef02589d0aebd1a8",
       "state": "Mobile homepage, 390 CSS pixels at 2x pixel density",
       "url": "/",
       "cssViewport": {

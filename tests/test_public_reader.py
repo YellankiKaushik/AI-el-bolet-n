@@ -152,6 +152,7 @@ class StaticReaderTests(DatabaseTest):
         files = build_public.render(self.content)
         self.assertIn(b"first edition is on its way", files["index.html"])
         self.assertNotIn(b"<item>", files["feed.xml"])
+        self.assertEqual(json.loads(files["latest.json"]), {"schema_version": 1, "edition": None})
         self.assertIn(b"noindex,follow", files["404.html"])
         self.assertIn(b"not open yet", files["subscribe/index.html"])
         self.assertNotIn(b"embed-subscribe", files["subscribe/index.html"])
@@ -159,7 +160,7 @@ class StaticReaderTests(DatabaseTest):
         self.assertTrue(
             all(
                 name.endswith((".html", ".css", ".js", ".xml", ".txt", ".woff2"))
-                or name == ".nojekyll"
+                or name in (".nojekyll", "latest.json")
                 for name in files
             )
         )
@@ -206,6 +207,17 @@ class StaticReaderTests(DatabaseTest):
         self.assertEqual(records[0]["title"], "Second <newer>")
         files = build_public.render(self.content)
         self.assertEqual(files, build_public.render(self.content))
+        summary = json.loads(files["latest.json"])
+        self.assertEqual(
+            summary,
+            {
+                "schema_version": 1,
+                "edition": {
+                    key: records[0][key]
+                    for key in ("title", "topic", "intro", "published_at", "slug")
+                },
+            },
+        )
         self.assertLess(
             files["feed.xml"].index(b"Second &lt;newer&gt;"),
             files["feed.xml"].index(b"First &amp; older"),
@@ -231,6 +243,53 @@ class StaticReaderTests(DatabaseTest):
             self.assertEqual((one / name).read_bytes(), (two / name).read_bytes())
         with self.assertRaises(ValueError):
             build_public.build(one, files)
+
+    def test_prepare_review_rejects_unapproved_and_builds_only_exact_public_record(self):
+        identity = db.create_issue(synthetic())
+        output = Path(self.temp.name) / "preview" / "AI-el-bolet-n"
+        with self.assertRaisesRegex(ValueError, "published edition"):
+            public_editions.prepare_review(
+                db.DB_PATH,
+                identity,
+                db.get_issue(issue_id=identity)["version"],
+                public_editions.CONFIRMATION,
+                self.content,
+                output,
+            )
+        self.assertFalse(output.exists())
+        self.assertEqual(list(self.editions.iterdir()), [])
+        db.review(identity)
+        db.approve(identity)
+        db.publish(identity)
+        version = db.get_issue(issue_id=identity)["version"]
+        path, created, count = public_editions.prepare_review(
+            db.DB_PATH, identity, version, public_editions.CONFIRMATION, self.content, output
+        )
+        self.assertTrue(created)
+        self.assertTrue(path.is_file())
+        self.assertEqual(count, build_public.verify(output, build_public.render(self.content)))
+        with self.assertRaisesRegex(ValueError, "fresh or empty"):
+            public_editions.prepare_review(
+                db.DB_PATH, identity, version, public_editions.CONFIRMATION, self.content, output
+            )
+        retry = Path(self.temp.name) / "retry"
+        self.assertEqual(
+            public_editions.prepare_review(
+                db.DB_PATH, identity, version, public_editions.CONFIRMATION, self.content, retry
+            ),
+            (path, False, count),
+        )
+
+    def test_preview_directory_stays_ignored_and_does_not_overwrite(self):
+        root = Path(self.temp.name)
+        for name in ("../data", "folder/other", "", "." * 45):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                public_editions.preview_directory(root, name)
+        output = public_editions.preview_directory(root, "issue-42-v4")
+        self.assertEqual(output, root / ".tmp" / "issue-42-v4" / "AI-el-bolet-n")
+        output.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "fresh preview name"):
+            public_editions.preview_directory(root, "issue-42-v4")
 
     def test_artifact_verification_rejects_extra_missing_and_modified_files(self):
         files = build_public.render(self.content)

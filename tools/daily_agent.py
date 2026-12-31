@@ -11,6 +11,7 @@ import subprocess  # nosec B404
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
@@ -611,6 +612,7 @@ def run_agent(
             return {"started": True, "run_id": identity, "status": "skipped", **summary}
 
         summary = {"outcome": "running", "source_errors": [], "failed_sources": []}
+        started_at = time.monotonic()
         try:
             source_map = configured_sources()
             max_sources = min(30, max(1, int(os.getenv("AGENT_MAX_SOURCES", "20"))))
@@ -688,8 +690,55 @@ def run_agent(
                 return {"started": True, "run_id": identity, "status": status, **summary}
 
             topic = _issue_topic(selected)
-            generated = llm.generate(selected, topic=topic)
-            validated = validate_generated(generated, selected, minimum)
+            # Check enriched evidence before it enters the model, including sources
+            # the model might ultimately leave out of the edition.
+            for source in selected:
+                evidence = " ".join(
+                    source.get(key, "") or "" for key in ("title", "description", "article_excerpt")
+                )
+                if INJECTION_RE.search(evidence):
+                    raise ValueError("Potential prompt injection found in enriched source evidence")
+            summary["generation_attempts"] = 1
+            for attempt in range(2):
+                try:
+                    if attempt:
+                        generated = llm.generate(
+                            selected,
+                            topic=topic,
+                            revision_note=(
+                                f"Write a fresh draft with at least {minimum} distinct selected sources. "
+                                "Use only source-supported facts and numbers; paraphrase, follow the "
+                                "JSON schema, and omit private data, markup and inline URLs."
+                            ),
+                        )
+                    else:
+                        generated = llm.generate(selected, topic=topic)
+                    try:
+                        validated = validate_generated(generated, selected, minimum)
+                    except ValueError as exc:
+                        # Do not retry a possible privacy or security failure.
+                        if any(
+                            marker in str(exc)
+                            for marker in ("private data", "unsafe", "prompt injection")
+                        ):
+                            raise
+                        raise llm.ModelOutputError(
+                            "Draft failed deterministic quality checks"
+                        ) from exc
+                    break
+                except llm.ModelOutputError:
+                    summary["validation_findings"].append(
+                        f"Generation attempt {attempt + 1} failed deterministic output checks."
+                    )
+                    # Leave time for persistence before the 20-minute Windows task limit.
+                    # Allow for model-list preflight in addition to the configured chat timeout.
+                    timeout = min(600, max(5, int(os.getenv("OLLAMA_TIMEOUT", "240"))))
+                    if attempt or time.monotonic() - started_at + timeout + 30 >= 1170:
+                        raise
+                    summary["generation_attempts"] = 2
+                    summary["validation_findings"].append(
+                        "Retrying once with a fresh draft and the same verified source selection."
+                    )
             local_date = datetime.now(IST).strftime("%d %B %Y")
             kind = edition_type.title() if edition_type != "manual" else ""
             prefix = f"{kind} Signal Daily" if kind else "Signal Daily"
@@ -698,10 +747,12 @@ def run_agent(
             validated["topic"] = topic
             validated = verify_issue(validated, complete=True)
             summary["outcome"] = "draft_created"
-            summary["validation_findings"] = [
-                "Model output passed deterministic schema, provenance, freshness, duplicate, privacy, URL, markup, and detectable-number checks.",
-                "Independent human review of every factual claim and original source remains required.",
-            ]
+            summary["validation_findings"].extend(
+                [
+                    "Model output passed deterministic schema, provenance, freshness, duplicate, privacy, URL, markup, and detectable-number checks.",
+                    "Independent human review of every factual claim and original source remains required.",
+                ]
+            )
             if dry_run:
                 # Exercise the full persistence path only in the temporary isolated database.
                 issue_id = db.complete_agent_run_with_issue(identity, validated, summary)

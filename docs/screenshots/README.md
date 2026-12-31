@@ -1,12 +1,12 @@
 # Screenshot provenance and reproduction
 
-These are **actual browser screenshots** of Signal Daily. Playwright rendered the running application with a separate `.tmp/screenshots/demo.db`. All newsletters are handwritten fictional fixtures; none is presented as real news or as a real Gemma output. There are no real subscribers, private drafts, administrator credentials, cookies or tokens in the images. SMTP and generation are disabled in this demo.
+These are **actual browser screenshots** of Signal Daily’s portfolio-integrated reader and workbench, refreshed 31 December 2026. Playwright rendered the running application with a separate fictional demo database under ignored `.tmp/`. All newsletters are handwritten fictional fixtures; none is presented as real news or as a real Gemma output. There are no real subscribers, private drafts, administrator credentials, cookies or tokens in the images. SMTP and generation are disabled in this demo.
 
-The demo banner and **Demo:** edition titles identify the sample content. Some editor captures are intentionally scrolled to show the relevant feature. Images are captured directly, without compositing, text substitution, resizing or stretching. PNG compression is lossless. Desktop images use 1440 × 900 CSS/device pixels; mobile uses 390 × 844 CSS pixels at 2× density (780 × 1688 PNG) for sharp text.
+The demo banner and **Demo:** edition titles identify the sample content. The local demo displays a subscription form, but email is disabled and no signup was submitted. The separate public Pages reader keeps signup disabled. Some editor captures are intentionally scrolled to show the relevant feature. Images are captured directly, without compositing, text substitution, resizing or stretching. PNG compression is lossless. Desktop images use 1440 × 900 CSS/device pixels; mobile uses 390 × 844 CSS pixels at 2× density (780 × 1688 PNG) for sharp text.
 
 | File | Actual view |
 |---|---|
-| [homepage-desktop.png](homepage-desktop.png) | Reader homepage / original project identity |
+| [homepage-desktop.png](homepage-desktop.png) | Current portfolio-aligned local reader homepage (not a live Pages capture) |
 | [homepage-mobile.png](homepage-mobile.png) | Narrow responsive homepage |
 | [editor-dashboard.png](editor-dashboard.png) | Authenticated fictional edition list and states |
 | [newsletter-editor.png](newsletter-editor.png) | Unapproved fictional draft form |
@@ -17,7 +17,7 @@ The demo banner and **Demo:** edition titles identify the sample content. Some e
 
 ## Reproduce with optional maintainer tools
 
-Use a working Python, Node 24 and an installed browser. These Node dependencies are **optional screenshot tools**, not app/runtime requirements. The recorded capture used Playwright **1.62.1**, Sharp **0.35.5**, and the pre-existing Chrome installation.
+Use a working Python, Node 24 and an installed browser. These Node dependencies are **optional screenshot tools**, not app/runtime requirements. The refreshed capture used Playwright **1.62.1**, Sharp **0.35.5**, and headless Chromium **141.0.7390.0** in an isolated Linux test workspace. The same checked-in capture logic was used with a fresh fictional workspace name; the normal Windows reproduction below uses an existing installed Chrome.
 
 Terminal 1, from the project root:
 

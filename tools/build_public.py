@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.public_editions import ROOT, read_editions, scan_public, timestamp
+from tools.public_editions import ROOT, public_bytes, read_editions, scan_public, timestamp
 from validation import TOPICS
 import reader_ui
 
@@ -177,6 +177,14 @@ def render(directory=CONTENT):
         f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Signal Daily</title><link>{SITE}</link><description>Independent AI news, human reviewed.</description>{"".join(rss)}</channel></rss>\n'
     )
     result = {name: data.encode("utf-8") for name, data in files.items()}
+    # Small, versioned, public-only summary for the separate portfolio.
+    # The consumer derives the edition URL from the validated slug and known site.
+    latest = (
+        {key: records[0][key] for key in ("title", "topic", "intro", "published_at", "slug")}
+        if records
+        else None
+    )
+    result["latest.json"] = public_bytes({"schema_version": 1, "edition": latest})
     for name in reader_ui.READER_ASSETS:
         result["assets/" + name] = (ROOT / "static" / name).read_bytes()
     for data in result.values():

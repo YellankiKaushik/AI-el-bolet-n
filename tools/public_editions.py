@@ -228,6 +228,36 @@ def export(database, issue_id, version, directory, confirmation):
     return destination, True
 
 
+def preview_directory(root, name):
+    """Choose a fresh ignored project-site preview without following symlinks."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):
+        raise ValueError("Preview name must be 1–40 letters, numbers, hyphens or underscores")
+    workspace = Path(root) / ".tmp"
+    parent = workspace / name
+    output = parent / "AI-el-bolet-n"
+    if workspace.is_symlink() or parent.is_symlink() or output.is_symlink():
+        raise ValueError("Preview paths must not be symlinks")
+    if parent.exists() and (not parent.is_dir() or any(parent.iterdir())):
+        raise ValueError("Choose a fresh preview name; existing files are not overwritten")
+    return output
+
+
+def prepare_review(database, issue_id, version, confirmation, content, output):
+    """Export the exact published revision and build a local, verified review artifact."""
+    from tools import build_public
+
+    content, output = Path(content), Path(output)
+    if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
+        raise ValueError("Build output must be a fresh or empty directory")
+    # Validate existing settings, catalog, and reader assets before adding a record.
+    build_public.render(content)
+    path, created = export(database, issue_id, version, content / "editions", confirmation)
+    count = build_public.build(output, build_public.render(content))
+    # Re-render independently to verify exact bytes against current content.
+    build_public.verify(output, build_public.render(content))
+    return path, created, count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True, type=Path)
@@ -239,8 +269,22 @@ def main():
         help="Current published revision, after publishing online only locally",
     )
     parser.add_argument("--confirm", required=True)
+    parser.add_argument(
+        "--preview-name",
+        help="Also build and verify an ignored static review preview; choose a fresh name",
+    )
     args = parser.parse_args()
-    path, created = export(args.database, args.issue_id, args.version, EDITION_DIR, args.confirm)
+    if args.preview_name:
+        output = preview_directory(ROOT, args.preview_name)
+        path, created, count = prepare_review(
+            args.database, args.issue_id, args.version, args.confirm, EDITION_DIR.parent, output
+        )
+        print(f"Verified {count} public preview files in .tmp/{args.preview_name}/AI-el-bolet-n.")
+        print("No Git push, public deployment, or email was performed.")
+    else:
+        path, created = export(
+            args.database, args.issue_id, args.version, EDITION_DIR, args.confirm
+        )
     print(
         f"{'Exported' if created else 'Already exported'}: {path.name}. Review the public JSON before committing."
     )
