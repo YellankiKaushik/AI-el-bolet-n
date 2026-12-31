@@ -6,6 +6,17 @@
 | Repository | `YellankiKaushik/AI-el-bolet-n` |
 | Roadmap | [GitHub Issue #2 — Launch Signal Daily as an independent AI newsletter](https://github.com/YellankiKaushik/AI-el-bolet-n/issues/2) |
 
+## 31 December 2026 — reviewed-publication usability candidate
+
+The remote baseline inspected for this change was `a8089c5dc17b39a93f9f4cf440ea8ed2716778bb` (main). All 352 tracked files were reconstructed in an isolated Linux test workspace and matched their Git blob hashes. This was **not** the owner's Windows checkout. No private editorial database, Ollama model, Windows scheduled task, or subscriber data was accessed. The existing 23 December Actions runs were successful; no live website promotion is implied by this source change.
+
+- The optional `--preview-name` argument on `tools/public_editions.py` combines exact-revision export, build and independent artifact verification. It does not modify the human approval gate, push Git changes, deploy Pages or send mail.
+- The public builder emits a versioned `latest.json` containing only the latest promoted edition's public summary, or a null edition when the catalog is empty. The separate portfolio can consume this after reviewed promotion without updating its historical JSON.
+- All six README gallery images come from the current portfolio-aligned reader/editor in a fictional demo; their manifest records actual bytes, dimensions and hashes. No real edition, subscriber or credential is shown.
+- Fresh Linux Python 3.12 verification: 170 tests discovered, 168 passed and two Windows PowerShell tests skipped. Ruff, Bandit, compilation, JavaScript syntax, docs/screenshot audit, release candidate audit, exact empty static build (22 files), and the isolated Chromium synthetic reader at 1440/1024/768/390/320 CSS pixels passed. These synthetic checks are not an actual laptop RSS/Ollama run, live email test or public deployment.
+
+The owner still needs to validate the laptop's actual source/model and schedule, approve the first real edition (or separately establish a bounded unattended editorial policy), and explicitly authorize public promotion. See [zero-cost publication](ZERO_COST_LAUNCH.md) for the current release procedure.
+
 ## Current reader release and consolidation - 23 December 2026 (IST)
 
 The portfolio-integrated [Signal Daily](https://yellankikaushik.github.io/AI-el-bolet-n/) reader is live. PRs #1, #3, #4 and #5 are merged, including the independent static publication architecture, daily draft-only agent, release documentation and portfolio design system. The deployed application revision [5ee6e91](https://github.com/YellankiKaushik/AI-el-bolet-n/commit/5ee6e9153598beeaa36d099d4cf8db99e16ee9e5) passed [main release checks](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51323083826), [Linux container acceptance](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51323083845) and [manual Pages promotion](https://github.com/YellankiKaushik/AI-el-bolet-n/actions/runs/51324484713). This documentation-only update does not change the reader artifact.

@@ -27,14 +27,21 @@ python tools/public_editions.py --database data/signal_daily.db --issue-id 42 --
 
 The export reads SQLite in read-only mode, requires matching approval and published snapshots, checks the exact version and content, requires a separate explicit confirmation, and writes only an allowlisted public record to `public_content/editions/<slug>.json`. Repeated identical export does not overwrite anything. Conflicts, invalid links/dates, missing fields and recognized credentials fail closed. Do not export or commit hypothetical demo content or private information. Inspect the JSON before staging; the digest is an integrity checksum, not a cryptographic proof of authorization. The remote build has no access to private approval history and relies on the reviewed export/change being authentic. Never manually invent the approval fields or digest to bypass the editor.
 
-3. Build and independently verify into a new ignored directory (choose an unused path each time):
+3. Build and independently verify into a new ignored directory (choose an unused path each time). Alternatively, combine steps 2–3 with the optional preview name on the exact same export command:
+
+```powershell
+python tools/public_editions.py --database data/signal_daily.db --issue-id 42 --version 4 --confirm 'EXPORT PUBLISHED EDITION' --preview-name issue-42-v4
+python -m http.server 8796 --bind 127.0.0.1 --directory .tmp/issue-42-v4
+```
+
+Use the actual edition ID, version and configured database; choose a fresh preview name. Browse [the local static preview](http://127.0.0.1:8796/AI-el-bolet-n/) and stop the server with Ctrl+C. If the build fails after export, the valid immutable export remains local; fix the failure and retry with a fresh name. This does not authorize a commit, push or public promotion. The separate build commands remain available:
 
 ```powershell
 python tools/build_public.py --output .tmp/pages-review-01
 python tools/build_public.py --output .tmp/pages-review-01 --verify
 ```
 
-The build accepts only `public_content/settings.json` and the edition directory. It creates only public HTML, feed, sitemap, robots, `.nojekyll` and explicitly allowlisted reader assets; it does not copy the repository, SQLite, private evidence, secrets, API code or unpublished drafts. Verification regenerates expected bytes and rejects any other file or changed/missing content. The public settings are non-secret; do not include credentials. The static archive is searchable client-side and remains readable without JavaScript. The project path is baked into links, assets and canonical URLs; `robots.txt` is available at the project path (robots directives are origin-root scoped by crawlers, so submit the project sitemap directly). The custom 404 includes a route back to the archive.
+The build accepts only `public_content/settings.json` and the edition directory. It creates only public HTML, feed, sitemap, robots, `.nojekyll`, a versioned `latest.json` summary and explicitly allowlisted reader assets; it does not copy the repository, SQLite, private evidence, secrets, API code or unpublished drafts. Verification regenerates expected bytes and rejects any other file or changed/missing content. The public settings are non-secret; do not include credentials. `latest.json` has schema version 1 and either a null edition for an empty catalog or the latest published title, topic, introduction, publication time and slug. It does not include private draft metadata or a duplicate edition catalog. A consumer should derive the edition link from the known independent site URL and validated slug. The summary appears on the live site only after promotion. The static archive is searchable client-side and remains readable without JavaScript. The project path is baked into links, assets and canonical URLs; `robots.txt` is available at the project path (robots directives are origin-root scoped by crawlers, so submit the project sitemap directly). The custom 404 includes a route back to the archive.
 
 4. Review the export and site changes locally. Commit only the public edition JSON on an appropriate publication branch, review and approve a PR, then authorize merging separately. There is no automatic Pages deployment on push, PR, schedule, or AI run. The release workflow requires a manually authorized main-branch revision.
 
